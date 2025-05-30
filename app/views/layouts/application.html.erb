@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= content_for(:title) || "Things Todo" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <%# Enable PWA manifest for installable apps (make sure to enable in config/routes.rb too!) %>
+    <%#= tag.link rel: "manifest", href: pwa_manifest_path(format: :json) %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+    
+    <!-- Inter font for clean typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <%# Includes all stylesheet files in app/assets/stylesheets %>
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body>
+    <div class="app-container">
+      <aside class="sidebar" style="position: relative;">
+        <div class="sidebar-header">
+          <%= link_to root_path, class: "logo" do %>
+            <h1>Things</h1>
+          <% end %>
+        </div>
+        
+        <!-- Quick Add Task -->
+        <% if user_signed_in? %>
+          <div class="quick-add-section" style="padding: 16px 24px; border-bottom: 1px solid #e5e5e7;">
+            <%= form_with model: current_user.tasks.build, url: tasks_path, local: true, class: "quick-add-form" do |form| %>
+              <%= form.text_field :title, 
+                  placeholder: "Quick add task...", 
+                  class: "quick-add-input",
+                  style: "width: 100%; padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; background-color: #f9f9fb;" %>
+              <%= form.submit "Add", class: "quick-add-btn", style: "display: none;" %>
+            <% end %>
+          </div>
+        <% end %>
+        
+        <nav class="sidebar-nav" style="padding-bottom: 80px; overflow-y: auto; height: calc(100vh - 200px);">
+          <div class="nav-section">
+            <h3>Smart Lists</h3>
+            <ul>
+              <li>
+                <%= link_to today_path, class: "nav-link #{'active' if current_page?(today_path)}" do %>
+                  <span class="nav-icon">📅</span>
+                  <span class="nav-text">Today</span>
+                  <span class="nav-count"><%= @today_count if defined?(@today_count) && @today_count > 0 %></span>
+                <% end %>
+              </li>
+              <li>
+                <%= link_to upcoming_path, class: "nav-link #{'active' if current_page?(upcoming_path)}" do %>
+                  <span class="nav-icon">📆</span>
+                  <span class="nav-text">Upcoming</span>
+                  <span class="nav-count"><%= @upcoming_count if defined?(@upcoming_count) && @upcoming_count > 0 %></span>
+                <% end %>
+              </li>
+              <li>
+                <%= link_to anytime_path, class: "nav-link #{'active' if current_page?(anytime_path)}" do %>
+                  <span class="nav-icon">📝</span>
+                  <span class="nav-text">Anytime</span>
+                  <span class="nav-count"><%= @anytime_count if defined?(@anytime_count) && @anytime_count > 0 %></span>
+                <% end %>
+              </li>
+              <li>
+                <%= link_to someday_path, class: "nav-link #{'active' if current_page?(someday_path)}" do %>
+                  <span class="nav-icon">🌙</span>
+                  <span class="nav-text">Someday</span>
+                  <span class="nav-count"><%= @someday_count if defined?(@someday_count) && @someday_count > 0 %></span>
+                <% end %>
+              </li>
+            </ul>
+          </div>
+          
+          <div class="nav-section">
+            <ul>
+              <li>
+                <%= link_to logbook_path, class: "nav-link #{'active' if current_page?(logbook_path)}" do %>
+                  <span class="nav-icon">📖</span>
+                  <span class="nav-text">Logbook</span>
+                  <span class="nav-count"><%= @completed_count if defined?(@completed_count) && @completed_count > 0 %></span>
+                <% end %>
+              </li>
+              <li>
+                <%= link_to trash_path, class: "nav-link #{'active' if current_page?(trash_path)}" do %>
+                  <span class="nav-icon">🗑️</span>
+                  <span class="nav-text">Trash</span>
+                  <span class="nav-count"><%= @trash_count if defined?(@trash_count) && @trash_count > 0 %></span>
+                <% end %>
+              </li>
+            </ul>
+          </div>
+          
+          <% if defined?(@areas) && @areas.any? %>
+            <div class="nav-section">
+              <h3>Areas</h3>
+              <ul>
+                <% @areas.each do |area| %>
+                  <li>
+                    <%= link_to area_path(area), class: "nav-link" do %>
+                      <span class="nav-icon" style="color: <%= area.color %>">●</span>
+                      <span class="nav-text"><%= area.name %></span>
+                      <span class="nav-count"><%= area.tasks.active.count if area.tasks.active.count > 0 %></span>
+                    <% end %>
+                  </li>
+                <% end %>
+              </ul>
+            </div>
+          <% else %>
+            <div class="nav-section">
+              <h3>Areas</h3>
+              <p style="color: #86868b; font-size: 14px; margin: 0; padding: 8px 24px;">
+                No areas yet. Create your first area to organize your tasks.
+              </p>
+            </div>
+          <% end %>
+        </nav>
+        
+        <!-- Fixed New Area Button at bottom of sidebar -->
+        <div class="sidebar-footer" style="position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 24px; border-top: 1px solid #e5e5e7; background-color: #ffffff; z-index: 10;">
+          <%= link_to new_area_path, class: "btn btn-primary", style: "width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 14px; font-weight: 500;" do %>
+            <span>+</span>
+            New Area
+          <% end %>
+        </div>
+      </aside>
+      
+      <main class="main-content">
+        <% if notice %>
+          <div class="notice"><%= notice %></div>
+        <% end %>
+        <% if alert %>
+          <div class="alert"><%= alert %></div>
+        <% end %>
+        
+        <%= yield %>
+      </main>
+    </div>
+
+    <!-- Fixed User Info in Bottom Right -->
+    <% if user_signed_in? %>
+      <div class="user-info-fixed" style="position: fixed; bottom: 24px; right: 24px; background: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15); padding: 16px; z-index: 1000; border: 1px solid #e5e5e7;">
+        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+          <div class="user-avatar" style="width: 32px; height: 32px; background-color: #007aff; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 14px;">
+            <%= current_user.name&.first&.upcase || "U" %>
+          </div>
+          <div>
+            <div style="font-size: 14px; font-weight: 500; color: #1d1d1f; line-height: 1.2;"><%= current_user.name || current_user.email %></div>
+            <div style="font-size: 12px; color: #86868b; line-height: 1.2;">Signed in</div>
+          </div>
+        </div>
+        <%= button_to "Sign out", destroy_user_session_path, 
+            method: :delete,
+            style: "display: block; width: 100%; text-align: center; padding: 8px 16px; background-color: #f5f5f7; color: #1d1d1f; text-decoration: none; border-radius: 6px; font-size: 13px; font-weight: 500; transition: background-color 0.2s ease; border: none; cursor: pointer;" %>
+      </div>
+    <% end %>
+
+    <script>
+      // Quick add form functionality
+      document.addEventListener('DOMContentLoaded', function() {
+        const quickAddInput = document.querySelector('.quick-add-input');
+        const quickAddForm = document.querySelector('.quick-add-form');
+        
+        if (quickAddInput && quickAddForm) {
+          quickAddInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && this.value.trim()) {
+              quickAddForm.submit();
+            }
+          });
+          
+          quickAddInput.addEventListener('focus', function() {
+            this.style.backgroundColor = '#ffffff';
+            this.style.borderColor = '#007aff';
+          });
+          
+          quickAddInput.addEventListener('blur', function() {
+            this.style.backgroundColor = '#f9f9fb';
+            this.style.borderColor = '#d1d1d6';
+          });
+        }
+        
+        // Sign out button hover effect
+        const signOutBtns = document.querySelectorAll('input[value="Sign out"], a[href*="sign_out"]');
+        signOutBtns.forEach(function(signOutBtn) {
+          signOutBtn.addEventListener('mouseenter', function() {
+            if (this.closest('.user-info-fixed')) {
+              // Fixed user info sign out button
+              this.style.backgroundColor = '#007aff';
+              this.style.color = 'white';
+            } else {
+              // Other sign out buttons
+              this.style.backgroundColor = '#007aff';
+              this.style.color = 'white';
+            }
+          });
+          
+          signOutBtn.addEventListener('mouseleave', function() {
+            if (this.closest('.user-info-fixed')) {
+              // Fixed user info sign out button
+              this.style.backgroundColor = '#f5f5f7';
+              this.style.color = '#1d1d1f';
+            } else {
+              // Other sign out buttons
+              this.style.backgroundColor = 'transparent';
+              this.style.color = '#007aff';
+            }
+          });
+        });
+      });
+    </script>
+  </body>
+</html>

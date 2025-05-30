@@ -1,0 +1,79 @@
+<div class="content-header">
+  <h1 class="content-title">Logbook</h1>
+  <p class="content-subtitle">
+    <% if @total_completed > 0 %>
+      <%= @total_completed %> completed task<%= 's' if @total_completed != 1 %>
+    <% else %>
+      No completed tasks yet
+    <% end %>
+  </p>
+</div>
+
+<div class="logbook-content" style="padding: 0;">
+  <% if @task_groups.any? %>
+    <% @task_groups.each do |date_group, tasks| %>
+      <div class="logbook-section">
+        <div class="logbook-date-header" style="padding: 16px 40px 8px; background-color: #f9f9fb; border-bottom: 1px solid #e5e5e7; position: sticky; top: 0; z-index: 5;">
+          <h3 style="font-size: 14px; font-weight: 600; color: #1d1d1f; margin: 0;">
+            <%= date_group %>
+            <span style="font-weight: 400; color: #86868b; margin-left: 8px;">
+              (<%= tasks.count %> task<%= 's' if tasks.count != 1 %>)
+            </span>
+          </h3>
+        </div>
+        
+        <div class="logbook-tasks">
+          <% tasks.each do |task| %>
+            <div class="task-item completed" data-task-id="<%= task.id %>">
+              <div class="task-checkbox completed"></div>
+              
+              <div class="task-content">
+                <h3 class="task-title"><%= task.title %></h3>
+                <% if task.notes.present? %>
+                  <p class="task-notes" style="font-size: 14px; color: #86868b; margin: 4px 0 8px;"><%= task.notes %></p>
+                <% end %>
+                <div class="task-meta">
+                  <% if task.area %>
+                    <span class="task-area"><%= task.area.name %></span>
+                  <% end %>
+                  <span class="task-date">
+                    Completed <%= task.completed_at.strftime('%b %d at %I:%M %p') %>
+                  </span>
+                </div>
+              </div>
+              
+              <div class="task-actions" style="margin-left: auto; opacity: 0; transition: opacity 0.2s ease;">
+                <%= link_to incomplete_task_path(task), method: :patch, 
+                    class: "task-action-btn", 
+                    style: "padding: 4px 8px; font-size: 12px; color: #007aff; text-decoration: none; border-radius: 4px; background-color: rgba(0, 122, 255, 0.1);",
+                    title: "Mark as incomplete" do %>
+                  ↶ Undo
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% else %>
+    <div class="empty-state">
+      <div class="empty-state-icon">📖</div>
+      <h2 class="empty-state-title">No completed tasks</h2>
+      <p class="empty-state-subtitle">Complete some tasks to see them in your logbook.</p>
+    </div>
+  <% end %>
+</div>
+
+<style>
+.logbook-content .task-item:hover .task-actions {
+  opacity: 1;
+}
+
+.task-action-btn:hover {
+  background-color: rgba(0, 122, 255, 0.2) !important;
+}
+
+.logbook-section:last-child .logbook-tasks .task-item:last-child {
+  border-bottom: none;
+}
+</style> 
