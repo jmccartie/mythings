@@ -83,7 +83,10 @@
               <% end %>
               <div class="task-meta">
                 <% if task.area && !defined?(@area) %>
-                  <span class="task-area"><%= task.area.name %></span>
+                  <span class="task-area" style="display: flex; align-items: center; gap: 4px;">
+                    <span style="color: <%= task.area.color %>; font-size: 8px;">●</span>
+                    <%= task.area.name %>
+                  </span>
                 <% end %>
                 <% if task.when_date && @list_name != "Today" %>
                   <span class="task-date <%= 'today' if task.when_date == Date.current %> <%= 'upcoming' if task.when_date > Date.current %>">
