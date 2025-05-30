@@ -2,10 +2,6 @@ class TasksController < ApplicationController
   before_action :set_task, only: [:show, :edit, :update, :destroy, :complete, :incomplete, :move_to_trash, :restore]
   before_action :set_areas, only: [:new, :edit, :create, :update]
 
-  def index
-    @tasks = current_user.tasks.active.includes(:area).ordered
-  end
-
   def today
     @tasks = current_user.tasks.active.today.includes(:area).ordered
     @list_name = "Today"
@@ -114,43 +110,15 @@ class TasksController < ApplicationController
     redirect_back(fallback_location: root_path)
   end
 
-  def update_position
-    @task = current_user.tasks.find(params[:id])
+  def update_positions
+    positions_data = params[:positions]
     
-    # Parse JSON body if present
-    if request.content_type == 'application/json'
-      body = JSON.parse(request.body.read)
-      new_position = body['position'].to_i
-      context = body['context']
-    else
-      new_position = params[:position].to_i
-      context = params[:context]
-    end
-    
-    # Get all tasks in the same context (same list/area)
-    tasks = case context
-    when 'today'
-      current_user.tasks.active.today
-    when 'upcoming'
-      current_user.tasks.active.upcoming
-    when 'anytime'
-      current_user.tasks.active.anytime
-    when 'someday'
-      current_user.tasks.active.someday
-    when 'area'
-      current_user.tasks.active.where(area_id: params[:area_id])
-    else
-      current_user.tasks.active
-    end
-    
-    # Reorder tasks
-    tasks = tasks.order(:position).to_a
-    tasks.delete(@task)
-    tasks.insert(new_position, @task)
-    
-    # Update positions
-    tasks.each_with_index do |task, index|
-      task.update_column(:position, index + 1)
+    # Update all positions in a single transaction
+    Task.transaction do
+      positions_data.each do |position_data|
+        task = current_user.tasks.find(position_data[:id])
+        task.update_column(:position, position_data[:position])
+      end
     end
     
     head :ok

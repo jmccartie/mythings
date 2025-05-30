@@ -2,8 +2,8 @@ class Area < ApplicationRecord
   belongs_to :user
   has_many :tasks, dependent: :destroy
   
-  validates :name, presence: true, uniqueness: true
-  validates :position, presence: true, uniqueness: true
+  validates :name, presence: true, uniqueness: { scope: :user_id }
+  validates :position, presence: true, uniqueness: { scope: :user_id }
   validates :color, presence: true
   
   scope :ordered, -> { order(:position) }

@@ -135,6 +135,15 @@
                     rows: 2 %>
               </div>
               
+              <div style="margin-bottom: 12px;">
+                <%= form.select :area_id, 
+                    options_from_collection_for_select(@areas, :id, :name, task.area_id),
+                    { prompt: "No Area", include_blank: false },
+                    { class: "inline-edit-input", 
+                      style: "width: 100%; padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; background-color: white;" } %>
+                <small style="color: #86868b; font-size: 11px;">Area</small>
+              </div>
+              
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                 <div>
                   <%= form.date_field :when_date, 
@@ -373,29 +382,15 @@ function initializeDragAndDrop() {
       const rect = this.getBoundingClientRect();
       const midpoint = rect.top + rect.height / 2;
       const taskList = this.parentNode;
-      let newPosition;
       
       if (e.clientY < midpoint) {
         taskList.insertBefore(draggedElement, this);
-        newPosition = parseInt(this.dataset.position);
       } else {
         taskList.insertBefore(draggedElement, this.nextSibling);
-        newPosition = parseInt(this.dataset.position) + 1;
       }
       
-      // Adjust position if moving down
-      if (draggedIndex < newPosition) {
-        newPosition--;
-      }
-      
-      // Update positions in DOM
-      const allItems = Array.from(taskList.querySelectorAll('.task-item[draggable="true"]'));
-      allItems.forEach((item, index) => {
-        item.dataset.position = index;
-      });
-      
-      // Send update to server
-      updateTaskPosition(draggedElement.dataset.taskId, newPosition);
+      // Update all positions and send bulk update
+      updateAllTaskPositions(taskList);
       
       // Remove drop indicators
       document.querySelectorAll('.drop-indicator').forEach(indicator => {
@@ -419,34 +414,34 @@ window.initializeTaskListPage = function() {
   initializeDragAndDrop();
 };
 
-// Also initialize when this script runs (for navigation from other pages)
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', function() {
-    initializeTaskFunctionality();
-    initializeDragAndDrop();
-  });
-} else {
-  // DOM is already loaded
+// Initialize immediately if DOM is already ready
+if (document.readyState !== 'loading') {
   initializeTaskFunctionality();
   initializeDragAndDrop();
 }
 
-function updateTaskPosition(taskId, newPosition) {
-  const listName = '<%= @list_name.downcase %>';
-  const context = listName;
+function updateAllTaskPositions(taskList) {
+  const taskItems = Array.from(taskList.querySelectorAll('.task-item[draggable="true"]'));
+  const positions = taskItems.map((item, index) => ({
+    id: item.dataset.taskId,
+    position: index
+  }));
   
-  fetch(`/tasks/${taskId}/update_position`, {
+  fetch('/tasks/update_positions', {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
       'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
     },
     body: JSON.stringify({
-      position: newPosition,
-      context: context
+      positions: positions
     })
+  }).then(response => {
+    if (!response.ok) {
+      throw new Error('Network response was not ok');
+    }
   }).catch(error => {
-    console.error('Error updating task position:', error);
+    console.error('Error updating task positions:', error);
     // Optionally reload the page on error
     // location.reload();
   });

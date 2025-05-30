@@ -1,10 +1,6 @@
 class AreasController < ApplicationController
   before_action :set_area, only: [:show, :edit, :update, :destroy]
 
-  def index
-    @areas = current_user.areas.ordered
-  end
-
   def show
     @tasks = @area.tasks.active.ordered
     @list_name = @area.name
@@ -38,7 +34,7 @@ class AreasController < ApplicationController
 
   def destroy
     @area.destroy
-    redirect_to areas_path, notice: 'Area was successfully deleted.'
+    redirect_to today_path, notice: 'Area was successfully deleted.'
   end
 
   private

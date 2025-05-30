@@ -14,17 +14,19 @@ Rails.application.routes.draw do
   get "trash", to: "tasks#trash"
   delete "empty_trash", to: "tasks#empty_trash"
   
-  resources :areas do
+  resources :areas, except: [:index] do
     resources :tasks, except: [:index]
   end
   
-  resources :tasks do
+  resources :tasks, except: [:index] do
     member do
       patch :complete
       patch :incomplete
       delete :move_to_trash
       patch :restore
-      patch :update_position
+    end
+    collection do
+      patch :update_positions
     end
   end
   
