@@ -1,6 +1,6 @@
 Rails.application.routes.draw do
   devise_for :users
-  root "home#index"
+  root "tasks#today"
   
   # Smart lists (Things-style)
   get "today", to: "tasks#today"

@@ -47,6 +47,9 @@
           </button>
         </div>
       </div>
+      <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+        When do you plan to work on this?
+      </small>
     </div>
 
     <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
@@ -56,6 +59,9 @@
             options_from_collection_for_select(@areas, :id, :name, @task.area_id), 
             { prompt: "Choose an area..." }, 
             { class: "form-input" } %>
+        <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+          Which area of your life does this belong to?
+        </small>
       </div>
 
       <div class="form-group">
@@ -69,7 +75,7 @@
 
     <div class="form-actions" style="display: flex; gap: 12px; margin-top: 32px;">
       <%= form.submit "Create Task", class: "btn btn-primary" %>
-      <%= link_to "Cancel", root_path, class: "btn btn-secondary" %>
+      <%= link_to "Cancel", today_path, class: "btn btn-secondary" %>
     </div>
   <% end %>
 </div>
@@ -125,13 +131,14 @@ document.addEventListener('DOMContentLoaded', function() {
   const todayButton = document.querySelector('#today-button');
   const somedayButton = document.querySelector('#someday-button');
   
+  // Exit if elements don't exist
+  if (!whenButton || !whenButtonText || !whenDropdown || !whenDateField) {
+    return;
+  }
+  
   // Set initial state
   whenDateField.value = '<%= Date.current.strftime('%Y-%m-%d') %>';
-  
-  // Small delay to ensure DOM is fully ready
-  setTimeout(function() {
-    updateButtonText();
-  }, 100);
+  updateButtonText();
   
   // Toggle dropdown when button is clicked
   whenButton.addEventListener('click', function(e) {
@@ -203,6 +210,19 @@ document.addEventListener('DOMContentLoaded', function() {
   function closeDropdown() {
     whenDropdown.style.display = 'none';
     whenButton.style.borderColor = '#d1d1d6';
+  }
+});
+
+// Re-initialize task list functionality when navigating back
+window.addEventListener('pageshow', function(event) {
+  // Check if we're coming back from a form submission or navigation
+  if (event.persisted || performance.navigation.type === 2) {
+    // Small delay to ensure the page is fully loaded
+    setTimeout(function() {
+      if (typeof window.initializeTaskListPage === 'function') {
+        window.initializeTaskListPage();
+      }
+    }, 100);
   }
 });
 </script>

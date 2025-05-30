@@ -23,7 +23,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <%# Includes all stylesheet files in app/assets/stylesheets %>
-    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag :app %>
     <%= javascript_importmap_tags %>
   </head>
 
@@ -31,8 +31,8 @@
     <div class="app-container">
       <aside class="sidebar" style="position: relative;">
         <div class="sidebar-header">
-          <%= link_to root_path, class: "logo" do %>
-            <h1>Things</h1>
+          <%= link_to today_path, class: "logo" do %>
+            <h1>MyThings</h1>
           <% end %>
         </div>
         
@@ -218,6 +218,27 @@
             }
           });
         });
+      });
+    </script>
+    
+    <script>
+      // Global page navigation handler for task list re-initialization
+      window.addEventListener('pageshow', function(event) {
+        // Re-initialize task list functionality if available
+        setTimeout(function() {
+          if (typeof window.initializeTaskListPage === 'function') {
+            window.initializeTaskListPage();
+          }
+        }, 50);
+      });
+      
+      // Also handle browser back/forward navigation
+      window.addEventListener('popstate', function(event) {
+        setTimeout(function() {
+          if (typeof window.initializeTaskListPage === 'function') {
+            window.initializeTaskListPage();
+          }
+        }, 50);
       });
     </script>
   </body>

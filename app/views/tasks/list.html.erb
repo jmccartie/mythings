@@ -314,12 +314,12 @@ let draggedElement = null;
 let draggedIndex = null;
 
 function initializeDragAndDrop() {
-  // Remove existing event listeners to prevent duplicates
-  document.querySelectorAll('.task-item[draggable="true"]').forEach(item => {
-    // Clone node to remove all event listeners
-    const newItem = item.cloneNode(true);
-    item.parentNode.replaceChild(newItem, item);
-  });
+  // Only initialize if we haven't already done so
+  if (window.dragAndDropInitialized) {
+    return;
+  }
+  
+  window.dragAndDropInitialized = true;
 
   document.querySelectorAll('.task-item[draggable="true"]').forEach(item => {
     item.addEventListener('dragstart', function(e) {
@@ -411,17 +411,25 @@ document.addEventListener('DOMContentLoaded', function() {
   initializeDragAndDrop();
 });
 
-// Re-initialize after Turbo navigation (Rails 7+ with Turbo)
-document.addEventListener('turbo:load', function() {
+// Create global functions that can be called from other pages
+window.initializeTaskListPage = function() {
+  // Reset the flag so drag and drop can be re-initialized
+  window.dragAndDropInitialized = false;
   initializeTaskFunctionality();
   initializeDragAndDrop();
-});
+};
 
-// Re-initialize after any content changes
-document.addEventListener('turbo:frame-load', function() {
+// Also initialize when this script runs (for navigation from other pages)
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', function() {
+    initializeTaskFunctionality();
+    initializeDragAndDrop();
+  });
+} else {
+  // DOM is already loaded
   initializeTaskFunctionality();
   initializeDragAndDrop();
-});
+}
 
 function updateTaskPosition(taskId, newPosition) {
   const listName = '<%= @list_name.downcase %>';
