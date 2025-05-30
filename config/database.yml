@@ -18,6 +18,12 @@ default: &default
   # For details on connection pooling, see Rails configuration guide
   # https://guides.rubyonrails.org/configuring.html#database-pooling
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Use DATABASE_URL if available (for Heroku), otherwise use individual settings
+  <% if ENV['DATABASE_URL'] %>
+  url: <%= ENV['DATABASE_URL'] %>
+  <% else %>
+  host: localhost
+  <% end %>
 
 
 development:
@@ -79,20 +85,6 @@ test:
 # for a full overview on how database connection configuration can be specified.
 #
 production:
-  primary: &primary_production
-    <<: *default
-    database: things_todo_production
-    username: things_todo
-    password: <%= ENV["THINGS_TODO_DATABASE_PASSWORD"] %>
-  cache:
-    <<: *primary_production
-    database: things_todo_production_cache
-    migrations_paths: db/cache_migrate
-  queue:
-    <<: *primary_production
-    database: things_todo_production_queue
-    migrations_paths: db/queue_migrate
-  cable:
-    <<: *primary_production
-    database: things_todo_production_cable
-    migrations_paths: db/cable_migrate
+  <<: *default
+  # Use DATABASE_URL in production (Heroku sets this automatically)
+  url: <%= ENV['DATABASE_URL'] %>
