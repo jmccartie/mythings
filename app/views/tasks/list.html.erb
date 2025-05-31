@@ -77,10 +77,12 @@
         <div class="task-content" onclick="<%= @list_name == 'Trash' ? '' : "toggleTaskEdit(#{task.id})" %>" style="cursor: <%= @list_name == 'Trash' ? 'default' : 'pointer' %>; flex: 1;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start;">
             <div style="flex: 1; min-width: 0;">
-              <h3 class="task-title"><%= task.title %></h3>
-              <% if task.notes.present? %>
-                <p class="task-notes" style="font-size: 14px; color: #86868b; margin: 4px 0 8px;"><%= task.notes %></p>
-              <% end %>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <h3 class="task-title"><%= task.title %></h3>
+                <% if task.notes.present? %>
+                  <span style="color: #86868b; font-size: 12px;">📄</span>
+                <% end %>
+              </div>
               <div class="task-meta">
                 <% if task.area && !defined?(@area) %>
                   <span class="task-area" style="display: flex; align-items: center; gap: 4px;">
@@ -122,65 +124,7 @@
         <!-- Inline edit form (hidden by default) - only show for non-trashed tasks -->
         <% unless @list_name == "Trash" %>
           <div class="task-edit-form" id="edit-form-<%= task.id %>" style="display: none; flex: 1; padding: 8px 0;">
-            <%= form_with model: task, local: true, class: "inline-edit-form" do |form| %>
-              <div style="margin-bottom: 12px;">
-                <%= form.text_field :title, 
-                    class: "inline-edit-input", 
-                    style: "width: 100%; padding: 8px 12px; border: 1px solid #007aff; border-radius: 6px; font-size: 16px; font-weight: 400;",
-                    value: task.title %>
-              </div>
-              
-              <div style="margin-bottom: 12px;">
-                <%= form.text_area :notes, 
-                    class: "inline-edit-textarea", 
-                    style: "width: 100%; padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; resize: vertical; min-height: 60px;",
-                    placeholder: "Add notes...",
-                    rows: 2 %>
-              </div>
-              
-              <div style="margin-bottom: 12px;">
-                <%= form.select :area_id, 
-                    options_from_collection_for_select(@areas, :id, :name, task.area_id),
-                    { prompt: "No Area", include_blank: false },
-                    { class: "inline-edit-input", 
-                      style: "width: 100%; padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; background-color: white;" } %>
-                <small style="color: #86868b; font-size: 11px;">Area</small>
-              </div>
-              
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
-                <div>
-                  <%= form.date_field :when_date, 
-                      class: "inline-edit-input", 
-                      style: "width: 100%; padding: 6px 8px; border: 1px solid #d1d1d6; border-radius: 4px; font-size: 12px;" %>
-                  <small style="color: #86868b; font-size: 11px;">When</small>
-                </div>
-                <div>
-                  <%= form.date_field :due_date, 
-                      class: "inline-edit-input", 
-                      style: "width: 100%; padding: 6px 8px; border: 1px solid #d1d1d6; border-radius: 4px; font-size: 12px;" %>
-                  <small style="color: #86868b; font-size: 11px;">Due</small>
-                </div>
-              </div>
-              
-              <div style="display: flex; gap: 8px; align-items: center;">
-                <%= form.submit "Save", 
-                    class: "btn-inline-save", 
-                    style: "padding: 6px 12px; background-color: #007aff; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer;" %>
-                <button type="button" onclick="cancelTaskEdit(<%= task.id %>)" 
-                        style="padding: 6px 12px; background-color: #f5f5f7; color: #1d1d1f; border: none; border-radius: 4px; font-size: 12px; cursor: pointer;">
-                  Cancel
-                </button>
-                <button type="button" onclick="deleteTask(<%= task.id %>)" 
-                        class="btn-inline-delete"
-                        style="padding: 6px 12px; background-color: #ff3b30; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; margin-left: auto;">
-                  🗑️ Delete
-                </button>
-              </div>
-            <% end %>
-            
-            <!-- Hidden delete form -->
-            <%= form_with url: move_to_trash_task_path(task), method: :delete, local: true, id: "delete-form-#{task.id}", style: "display: none;" do |form| %>
-            <% end %>
+            <%= render 'shared/task_form_inline', task: task %>
           </div>
         <% end %>
         
@@ -282,6 +226,14 @@ function initializeTaskFunctionality() {
         titleInput.focus();
         titleInput.select();
       }
+      
+      // Reinitialize date pickers for this form
+      if (window.WhenDatePicker) {
+        const datePickers = editForm.querySelectorAll('.when-date-picker-container');
+        datePickers.forEach(picker => {
+          window.WhenDatePicker.initializePicker(picker);
+        });
+      }
     } else {
       taskContent.style.display = 'block';
       editForm.style.display = 'none';
@@ -322,16 +274,21 @@ function initializeTaskFunctionality() {
 }
 
 // Drag and Drop functionality
-let draggedElement = null;
-let draggedIndex = null;
-
 function initializeDragAndDrop() {
-  // Only initialize if we haven't already done so
-  if (window.dragAndDropInitialized) {
+  // Only initialize if we haven't already done so for this page
+  if (document.querySelector('.task-list')?.dataset.dragInitialized === 'true') {
     return;
   }
   
-  window.dragAndDropInitialized = true;
+  // Mark as initialized
+  const taskList = document.querySelector('.task-list');
+  if (taskList) {
+    taskList.dataset.dragInitialized = 'true';
+  }
+
+  // Declare variables in function scope to avoid conflicts
+  let draggedElement = null;
+  let draggedIndex = null;
 
   document.querySelectorAll('.task-item[draggable="true"]').forEach(item => {
     item.addEventListener('dragstart', function(e) {
@@ -403,19 +360,17 @@ function initializeDragAndDrop() {
   });
 }
 
-// Initialize drag and drop on page load
-document.addEventListener('DOMContentLoaded', function() {
+// Use Turbo events for proper page navigation handling
+document.addEventListener('turbo:load', function() {
   initializeTaskFunctionality();
   initializeDragAndDrop();
 });
 
-// Create global functions that can be called from other pages
-window.initializeTaskListPage = function() {
-  // Reset the flag so drag and drop can be re-initialized
-  window.dragAndDropInitialized = false;
+// Fallback for non-Turbo navigation
+document.addEventListener('DOMContentLoaded', function() {
   initializeTaskFunctionality();
   initializeDragAndDrop();
-};
+});
 
 // Initialize immediately if DOM is already ready
 if (document.readyState !== 'loading') {

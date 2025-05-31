@@ -1,0 +1,95 @@
+<%= form_with model: task, local: true, class: "task-form" do |form| %>
+  <% if task.errors.any? %>
+    <div class="form-errors" style="background-color: #f8d7da; color: #721c24; padding: 16px; border-radius: 8px; margin-bottom: 24px;">
+      <h4>Please fix the following errors:</h4>
+      <ul style="margin: 8px 0 0 20px;">
+        <% task.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <div class="form-group">
+    <%= form.label :title, class: "form-label" %>
+    <%= form.text_field :title, class: "form-input", placeholder: "What do you want to do?", autofocus: true %>
+  </div>
+
+  <div class="form-group">
+    <%= form.label :notes, class: "form-label" %>
+    <%= form.text_area :notes, class: "form-input form-textarea", placeholder: "Add any additional notes...", rows: 3 %>
+  </div>
+
+  <div class="form-group">
+    <%= render 'shared/when_date_picker', 
+        form: form, 
+        field_name: :when_date, 
+        label_text: "When", 
+        current_value: task.when_date&.strftime('%Y-%m-%d') || Date.current.strftime('%Y-%m-%d'),
+        help_text: "When do you plan to work on this?" %>
+  </div>
+
+  <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+    <div class="form-group">
+      <%= form.label :area_id, "Area", class: "form-label" %>
+      <%= form.select :area_id, 
+          options_from_collection_for_select(@areas, :id, :name, task.area_id), 
+          { prompt: "Choose an area..." }, 
+          { class: "form-input" } %>
+      <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+        Which area of your life does this belong to?
+      </small>
+    </div>
+
+    <div class="form-group">
+      <%= form.label :due_date, "Due Date", class: "form-label" %>
+      <%= form.date_field :due_date, class: "form-input" %>
+      <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+        When does this need to be done?
+      </small>
+    </div>
+  </div>
+
+  <div class="form-actions" style="display: flex; gap: 12px; margin-top: 32px;">
+    <%= form.submit submit_text, class: "btn btn-primary" %>
+    <%= link_to "Cancel", cancel_path, class: "btn btn-secondary" %>
+  </div>
+<% end %>
+
+<style>
+.task-form .form-input:focus {
+  border-color: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+}
+
+.task-form .form-input {
+  font-size: 16px;
+  padding: 12px 16px;
+}
+
+.task-form .form-textarea {
+  font-family: inherit;
+}
+
+.form-actions .btn {
+  padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.when-button {
+  transition: border-color 0.2s ease;
+}
+
+.when-button:hover {
+  border-color: #007aff !important;
+}
+
+.when-dropdown {
+  transition: opacity 0.2s ease;
+}
+
+.today-button:hover, .someday-button:hover {
+  background-color: #e5e5e7;
+}
+</style> 

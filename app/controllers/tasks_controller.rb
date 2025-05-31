@@ -62,13 +62,25 @@ class TasksController < ApplicationController
     @task = current_user.tasks.build(task_params)
     
     if @task.save
-      redirect_path = determine_redirect_path(@task)
-      redirect_to redirect_path, notice: 'Task was successfully created.'
+      respond_to do |format|
+        format.html do
+          redirect_path = determine_redirect_path(@task)
+          redirect_to redirect_path, notice: 'Task was successfully created.'
+        end
+        format.json { render json: { status: 'success', task: @task }, status: :created }
+        format.turbo_stream { head :ok }
+      end
     else
-      if params[:task].keys == ['title']
-        redirect_back(fallback_location: root_path, alert: 'Please enter a task title.')
-      else
-        render :new, status: :unprocessable_entity
+      respond_to do |format|
+        format.html do
+          if params[:task].keys == ['title']
+            redirect_back(fallback_location: root_path, alert: 'Please enter a task title.')
+          else
+            render :new, status: :unprocessable_entity
+          end
+        end
+        format.json { render json: { status: 'error', errors: @task.errors }, status: :unprocessable_entity }
+        format.turbo_stream { head :unprocessable_entity }
       end
     end
   end

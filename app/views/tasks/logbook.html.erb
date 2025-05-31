@@ -28,10 +28,12 @@
               <div class="task-checkbox completed"></div>
               
               <div class="task-content">
-                <h3 class="task-title"><%= task.title %></h3>
-                <% if task.notes.present? %>
-                  <p class="task-notes" style="font-size: 14px; color: #86868b; margin: 4px 0 8px;"><%= task.notes %></p>
-                <% end %>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <h3 class="task-title"><%= task.title %></h3>
+                  <% if task.notes.present? %>
+                    <span style="color: #86868b; font-size: 12px;">📄</span>
+                  <% end %>
+                </div>
                 <div class="task-meta">
                   <% if task.area %>
                     <span class="task-area"><%= task.area.name %></span>

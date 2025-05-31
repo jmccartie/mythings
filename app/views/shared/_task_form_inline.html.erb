@@ -1,0 +1,110 @@
+<%= form_with model: task, local: true, class: "inline-edit-form" do |form| %>
+  <div style="margin-bottom: 12px;">
+    <%= form.text_field :title, 
+        class: "form-input", 
+        style: "width: 100%; padding: 12px 16px; border: 1px solid #007aff; border-radius: 6px; font-size: 16px; font-weight: 400;",
+        placeholder: "What do you want to do?",
+        autofocus: true %>
+  </div>
+  
+  <div style="margin-bottom: 12px;">
+    <%= form.text_area :notes, 
+        class: "form-input form-textarea", 
+        style: "width: 100%; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; resize: vertical; min-height: 60px; font-family: inherit;",
+        placeholder: "Add any additional notes...",
+        rows: 3 %>
+  </div>
+  
+  <div style="margin-bottom: 12px;">
+    <%= render 'shared/when_date_picker', 
+        form: form, 
+        field_name: :when_date, 
+        label_text: "When", 
+        current_value: task.when_date&.strftime('%Y-%m-%d') || Date.current.strftime('%Y-%m-%d'),
+        help_text: "When do you plan to work on this?" %>
+  </div>
+  
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 12px;">
+    <div>
+      <%= form.label :area_id, "Area", class: "form-label" %>
+      <%= form.select :area_id, 
+          options_from_collection_for_select(@areas, :id, :name, task.area_id), 
+          { prompt: "Choose an area..." }, 
+          { class: "form-input" } %>
+      <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+        Which area of your life does this belong to?
+      </small>
+    </div>
+    
+    <div>
+      <%= form.label :due_date, "Due Date", class: "form-label" %>
+      <%= form.date_field :due_date, class: "form-input" %>
+      <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+        When does this need to be done?
+      </small>
+    </div>
+  </div>
+  
+  <div style="display: flex; gap: 12px; align-items: center; margin-top: 20px;">
+    <%= form.submit "Save", 
+        class: "btn btn-primary", 
+        style: "padding: 12px 24px; font-size: 16px; font-weight: 500;" %>
+    <button type="button" onclick="cancelTaskEdit(<%= task.id %>)" 
+            class="btn btn-secondary"
+            style="padding: 12px 24px; font-size: 16px; font-weight: 500;">
+      Cancel
+    </button>
+    <button type="button" onclick="deleteTask(<%= task.id %>)" 
+            class="btn btn-danger"
+            style="padding: 12px 24px; font-size: 16px; font-weight: 500; margin-left: auto; background-color: #ff3b30; color: white; border: none; border-radius: 6px; cursor: pointer;">
+      🗑️ Delete
+    </button>
+  </div>
+<% end %>
+
+<!-- Hidden delete form -->
+<%= form_with url: move_to_trash_task_path(task), method: :delete, local: true, id: "delete-form-#{task.id}", style: "display: none;" do |form| %>
+<% end %>
+
+<style>
+.inline-edit-form .form-input:focus {
+  border-color: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+}
+
+.inline-edit-form .form-input {
+  font-size: 16px;
+  padding: 12px 16px;
+}
+
+.inline-edit-form .form-textarea {
+  font-family: inherit;
+}
+
+.inline-edit-form .btn {
+  padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.inline-edit-form .when-button {
+  transition: border-color 0.2s ease;
+}
+
+.inline-edit-form .when-button:hover {
+  border-color: #007aff !important;
+}
+
+.inline-edit-form .when-dropdown {
+  transition: opacity 0.2s ease;
+}
+
+.inline-edit-form .today-button:hover, 
+.inline-edit-form .someday-button:hover {
+  background-color: #e5e5e7;
+}
+
+.btn-danger:hover {
+  background-color: #d70015 !important;
+}
+</style> 

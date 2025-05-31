@@ -1,2 +1,11 @@
-<h1>Tasks#edit</h1>
-<p>Find me in app/views/tasks/edit.html.erb</p>
+<div class="content-header">
+  <h1 class="content-title">Edit Task</h1>
+  <p class="content-subtitle">Update your task details</p>
+</div>
+
+<div style="padding: 40px; max-width: 600px;">
+  <%= render 'shared/task_form', 
+      task: @task, 
+      submit_text: "Update Task", 
+      cancel_path: request.referer || today_path %>
+</div>

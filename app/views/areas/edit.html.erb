@@ -36,12 +36,16 @@
     <div class="form-actions" style="display: flex; gap: 12px; margin-top: 32px;">
       <%= form.submit "Update Area", class: "btn btn-primary" %>
       <%= link_to "Cancel", @area, class: "btn btn-secondary" %>
-      <%= link_to "Delete Area", @area, method: :delete, 
-          class: "btn btn-danger", 
-          style: "margin-left: auto;",
-          data: { confirm: "Are you sure? This will delete the area and all its tasks." } %>
     </div>
   <% end %>
+  
+  <!-- Delete button outside the form to avoid conflicts -->
+  <div style="margin-top: 16px; text-align: right;">
+    <%= button_to "Delete Area", @area, 
+        method: :delete,
+        class: "btn btn-danger", 
+        data: { confirm: "Are you sure? This will delete the area and all its tasks." } %>
+  </div>
 </div>
 
 <style>

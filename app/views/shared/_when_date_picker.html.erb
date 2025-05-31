@@ -1,0 +1,27 @@
+<div class="when-date-picker-container" data-field-name="<%= field_name %>" data-current-value="<%= current_value %>">
+  <label class="form-label"><%= label_text %></label>
+  
+  <!-- When Button -->
+  <button type="button" class="when-button" style="display: flex; align-items: center; justify-content: space-between; width: 200px; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 8px; background-color: #ffffff; cursor: pointer; font-size: 16px;">
+    <span class="when-button-text">Today</span>
+    <span style="color: #86868b;">▼</span>
+  </button>
+  
+  <!-- Date Picker Dropdown -->
+  <div class="when-dropdown" style="display: none; position: absolute; z-index: 1000; background: white; border: 1px solid #d1d1d6; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); padding: 16px; margin-top: 4px; width: 200px;">
+    <%= form.date_field field_name, class: "form-input when-date-field", style: "width: 100%; margin-bottom: 12px;", value: current_value %>
+    <div style="display: flex; gap: 8px;">
+      <button type="button" class="today-button" style="flex: 1; padding: 8px; border: none; background: #f5f5f7; border-radius: 6px; cursor: pointer; color: #1d1d1f;">
+        Today
+      </button>
+      <button type="button" class="someday-button" style="flex: 1; padding: 8px; border: none; background: #f5f5f7; border-radius: 6px; cursor: pointer; color: #1d1d1f;">
+        Someday
+      </button>
+    </div>
+  </div>
+  <% if help_text %>
+    <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+      <%= help_text %>
+    </small>
+  <% end %>
+</div> 
