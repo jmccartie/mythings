@@ -3,31 +3,36 @@ class TasksController < ApplicationController
   before_action :set_areas, only: [:new, :edit, :create, :update]
 
   def today
-    @tasks = current_user.tasks.active.today.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.today.includes(:area, :checklist_items).ordered
+    @task_groups = group_tasks_by_area(tasks)
     @list_name = "Today"
     render :list
   end
 
   def upcoming
-    @tasks = current_user.tasks.active.upcoming.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.upcoming.includes(:area, :checklist_items).ordered
+    @task_groups = group_tasks_by_area(tasks)
     @list_name = "Upcoming"
     render :list
   end
 
   def anytime
-    @tasks = current_user.tasks.active.anytime.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.anytime.includes(:area, :checklist_items).ordered
+    @task_groups = group_tasks_by_area(tasks)
     @list_name = "Anytime"
     render :list
   end
 
   def someday
-    @tasks = current_user.tasks.active.someday.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.someday.includes(:area, :checklist_items).ordered
+    @task_groups = group_tasks_by_area(tasks)
     @list_name = "Someday"
     render :list
   end
 
   def completed
-    @tasks = current_user.tasks.completed.includes(:area, :checklist_items).order(completed_at: :desc)
+    tasks = current_user.tasks.completed.includes(:area, :checklist_items).order(completed_at: :desc)
+    @task_groups = group_tasks_by_area(tasks)
     @list_name = "Completed"
     render :list
   end
@@ -136,6 +141,17 @@ class TasksController < ApplicationController
     head :ok
   end
 
+  def update_area
+    @task = current_user.tasks.find(params[:id])
+    area_id = params[:area_id].present? ? params[:area_id] : nil
+    
+    if @task.update(area_id: area_id)
+      render json: { status: 'success', task: @task }
+    else
+      render json: { status: 'error', errors: @task.errors }, status: :unprocessable_entity
+    end
+  end
+
   private
 
   def set_task
@@ -161,5 +177,29 @@ class TasksController < ApplicationController
     return someday_path if task.when_date.present? && task.when_date > 1.month.from_now
     
     root_path
+  end
+
+  def group_tasks_by_area(tasks)
+    # Separate tasks with and without areas
+    tasks_with_areas = tasks.select(&:area)
+    tasks_without_areas = tasks.reject(&:area)
+    
+    # Group tasks with areas by area name
+    grouped_with_areas = tasks_with_areas.group_by { |task| task.area.name }
+    
+    # Sort area groups alphabetically
+    sorted_groups = {}
+    
+    # Add tasks without areas first (no header)
+    if tasks_without_areas.any?
+      sorted_groups[nil] = tasks_without_areas
+    end
+    
+    # Add area groups alphabetically
+    grouped_with_areas.sort.each do |area_name, area_tasks|
+      sorted_groups[area_name] = area_tasks
+    end
+    
+    sorted_groups
   end
 end

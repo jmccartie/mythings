@@ -138,7 +138,7 @@
               <ul>
                 <% @areas.each do |area| %>
                   <li>
-                    <%= link_to area_path(area), class: "nav-link" do %>
+                    <%= link_to area_path(area), class: "nav-link area-drop-target", data: { area_id: area.id } do %>
                       <span class="nav-icon" style="color: <%= area.color %>">●</span>
                       <span class="nav-text"><%= area.name %></span>
                       <% if area.tasks.active.count > 0 %>
@@ -393,6 +393,179 @@
           </div>
         `;
       }
+    </script>
+
+    <script>
+      // Task to Area Drag and Drop functionality
+      document.addEventListener('DOMContentLoaded', function() {
+        initializeTaskToAreaDragDrop();
+      });
+      
+      function initializeTaskToAreaDragDrop() {
+        // Make task items draggable (they already have draggable="true")
+        const taskItems = document.querySelectorAll('.task-item[draggable="true"]');
+        const areaDropTargets = document.querySelectorAll('.area-drop-target');
+        
+        // Add drag event listeners to task items
+        taskItems.forEach(taskItem => {
+          taskItem.addEventListener('dragstart', function(e) {
+            e.dataTransfer.setData('text/plain', this.dataset.taskId);
+            e.dataTransfer.effectAllowed = 'move';
+            this.style.opacity = '0.5';
+            
+            // Add visual feedback to drop targets
+            areaDropTargets.forEach(target => {
+              target.style.backgroundColor = 'rgba(0, 122, 255, 0.1)';
+              target.style.borderLeft = '3px solid #007aff';
+            });
+          });
+          
+          taskItem.addEventListener('dragend', function(e) {
+            this.style.opacity = '1';
+            
+            // Remove visual feedback from drop targets
+            areaDropTargets.forEach(target => {
+              target.style.backgroundColor = '';
+              target.style.borderLeft = '';
+            });
+          });
+        });
+        
+        // Add drop event listeners to area targets
+        areaDropTargets.forEach(target => {
+          target.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            this.style.backgroundColor = 'rgba(0, 122, 255, 0.2)';
+          });
+          
+          target.addEventListener('dragleave', function(e) {
+            this.style.backgroundColor = 'rgba(0, 122, 255, 0.1)';
+          });
+          
+          target.addEventListener('drop', function(e) {
+            e.preventDefault();
+            const taskId = e.dataTransfer.getData('text/plain');
+            const areaId = this.dataset.areaId;
+            
+            // Reset visual feedback
+            this.style.backgroundColor = '';
+            this.style.borderLeft = '';
+            
+            // Update task area via AJAX
+            updateTaskArea(taskId, areaId);
+          });
+        });
+      }
+      
+      function updateTaskArea(taskId, areaId) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+        
+        fetch(`/tasks/${taskId}/update_area`, {
+          method: 'PATCH',
+          headers: {
+            'X-CSRF-Token': csrfToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({
+            area_id: areaId
+          })
+        })
+        .then(response => {
+          if (response.ok) {
+            return response.json();
+          } else {
+            throw new Error('Network response was not ok');
+          }
+        })
+        .then(data => {
+          // Success - remove task from current view or update its display
+          const taskElement = document.querySelector(`[data-task-id="${taskId}"]`);
+          if (taskElement) {
+            // Add success animation
+            taskElement.style.transform = 'scale(0.95)';
+            taskElement.style.opacity = '0.7';
+            
+            setTimeout(() => {
+              // If we're viewing a specific area and task was moved to different area, remove it
+              const currentPath = window.location.pathname;
+              const isAreaView = currentPath.match(/\/areas\/(\d+)/);
+              
+              if (isAreaView) {
+                const currentAreaId = isAreaView[1];
+                if (areaId !== currentAreaId) {
+                  taskElement.style.transition = 'all 0.3s ease';
+                  taskElement.style.transform = 'translateX(100%)';
+                  taskElement.style.opacity = '0';
+                  
+                  setTimeout(() => {
+                    taskElement.remove();
+                  }, 300);
+                } else {
+                  // Reset animation if staying in same area
+                  taskElement.style.transform = '';
+                  taskElement.style.opacity = '';
+                }
+              } else {
+                // For smart lists, just update the area display
+                const areaDisplay = taskElement.querySelector('.task-area');
+                if (areaDisplay && areaId) {
+                  // Update area display (would need area info from response)
+                  location.reload(); // Simple solution for now
+                } else if (areaDisplay && !areaId) {
+                  // Remove area display
+                  areaDisplay.remove();
+                } else {
+                  // Reload to show updated area
+                  location.reload();
+                }
+              }
+            }, 100);
+          }
+          
+          // Show success message
+          showNotification('Task moved successfully!', 'success');
+        })
+        .catch(error => {
+          console.error('Error updating task area:', error);
+          showNotification('Error moving task. Please try again.', 'error');
+        });
+      }
+      
+      function showNotification(message, type) {
+        const notification = document.createElement('div');
+        notification.textContent = message;
+        notification.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          padding: 12px 16px;
+          border-radius: 6px;
+          color: white;
+          font-weight: 500;
+          z-index: 1000;
+          transition: all 0.3s ease;
+          background-color: ${type === 'success' ? '#34c759' : '#ff3b30'};
+        `;
+        
+        document.body.appendChild(notification);
+        
+        setTimeout(() => {
+          notification.style.opacity = '0';
+          notification.style.transform = 'translateY(-20px)';
+          setTimeout(() => {
+            document.body.removeChild(notification);
+          }, 300);
+        }, 3000);
+      }
+      
+      // Re-initialize drag and drop when page content changes
+      window.addEventListener('pageshow', function(event) {
+        setTimeout(function() {
+          initializeTaskToAreaDragDrop();
+        }, 50);
+      });
     </script>
   </body>
 </html>

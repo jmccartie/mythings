@@ -24,6 +24,7 @@ Rails.application.routes.draw do
       patch :incomplete
       delete :move_to_trash
       patch :restore
+      patch :update_area
     end
     collection do
       patch :update_positions
