@@ -28,6 +28,14 @@ Rails.application.routes.draw do
     collection do
       patch :update_positions
     end
+    
+    resources :checklist_items, except: [:index, :show, :new, :edit] do
+      member do
+        patch :complete
+        patch :incomplete
+        patch :update_position
+      end
+    end
   end
   
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.

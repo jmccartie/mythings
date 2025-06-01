@@ -3,31 +3,31 @@ class TasksController < ApplicationController
   before_action :set_areas, only: [:new, :edit, :create, :update]
 
   def today
-    @tasks = current_user.tasks.active.today.includes(:area).ordered
+    @tasks = current_user.tasks.active.today.includes(:area, :checklist_items).ordered
     @list_name = "Today"
     render :list
   end
 
   def upcoming
-    @tasks = current_user.tasks.active.upcoming.includes(:area).ordered
+    @tasks = current_user.tasks.active.upcoming.includes(:area, :checklist_items).ordered
     @list_name = "Upcoming"
     render :list
   end
 
   def anytime
-    @tasks = current_user.tasks.active.anytime.includes(:area).ordered
+    @tasks = current_user.tasks.active.anytime.includes(:area, :checklist_items).ordered
     @list_name = "Anytime"
     render :list
   end
 
   def someday
-    @tasks = current_user.tasks.active.someday.includes(:area).ordered
+    @tasks = current_user.tasks.active.someday.includes(:area, :checklist_items).ordered
     @list_name = "Someday"
     render :list
   end
 
   def completed
-    @tasks = current_user.tasks.completed.includes(:area).order(completed_at: :desc)
+    @tasks = current_user.tasks.completed.includes(:area, :checklist_items).order(completed_at: :desc)
     @list_name = "Completed"
     render :list
   end
@@ -38,7 +38,7 @@ class TasksController < ApplicationController
   end
   
   def trash
-    @tasks = current_user.tasks.trashed.includes(:area).order(trashed_at: :desc)
+    @tasks = current_user.tasks.trashed.includes(:area, :checklist_items).order(trashed_at: :desc)
     @list_name = "Trash"
     render :list
   end
@@ -147,7 +147,8 @@ class TasksController < ApplicationController
   end
 
   def task_params
-    params.require(:task).permit(:title, :notes, :due_date, :when_date, :area_id)
+    params.require(:task).permit(:title, :notes, :due_date, :when_date, :area_id, 
+                                  checklist_items_attributes: [:id, :content, :completed, :position, :_destroy])
   end
   
   def determine_redirect_path(task)

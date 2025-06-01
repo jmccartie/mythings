@@ -16,6 +16,12 @@
   </div>
   
   <div style="margin-bottom: 12px;">
+    <div class="form-group">
+      <%= render 'shared/checklist', task: task, form: form %>
+    </div>
+  </div>
+  
+  <div style="margin-bottom: 12px;">
     <%= render 'shared/when_date_picker', 
         form: form, 
         field_name: :when_date, 

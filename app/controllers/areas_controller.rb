@@ -2,7 +2,7 @@ class AreasController < ApplicationController
   before_action :set_area, only: [:show, :edit, :update, :destroy]
 
   def show
-    @tasks = @area.tasks.active.ordered
+    @tasks = @area.tasks.active.includes(:checklist_items).ordered
     @list_name = @area.name
     render 'tasks/list'
   end

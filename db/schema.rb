@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2025_05_30_182914) do
+ActiveRecord::Schema[8.0].define(version: 2025_05_31_233348) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -22,6 +22,17 @@ ActiveRecord::Schema[8.0].define(version: 2025_05_30_182914) do
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.index ["user_id"], name: "index_areas_on_user_id"
+  end
+
+  create_table "checklist_items", force: :cascade do |t|
+    t.bigint "task_id", null: false
+    t.text "content"
+    t.boolean "completed", default: false, null: false
+    t.integer "position", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["task_id", "position"], name: "index_checklist_items_on_task_id_and_position"
+    t.index ["task_id"], name: "index_checklist_items_on_task_id"
   end
 
   create_table "tasks", force: :cascade do |t|
@@ -54,6 +65,7 @@ ActiveRecord::Schema[8.0].define(version: 2025_05_30_182914) do
   end
 
   add_foreign_key "areas", "users"
+  add_foreign_key "checklist_items", "tasks"
   add_foreign_key "tasks", "areas"
   add_foreign_key "tasks", "users"
 end

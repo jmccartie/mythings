@@ -82,6 +82,9 @@
                 <% if task.notes.present? %>
                   <span style="color: #86868b; font-size: 12px;">📄</span>
                 <% end %>
+                <% if task.checklist_items.any? %>
+                  <span style="color: #86868b; font-size: 12px;">☑️</span>
+                <% end %>
               </div>
               <div class="task-meta">
                 <% if task.area && !defined?(@area) %>
