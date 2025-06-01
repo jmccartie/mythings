@@ -235,22 +235,32 @@
               }
             })
             .then(data => {
-              // Success - clear input and maintain focus
+              // Success - clear input and redirect to Anytime view
               quickAddInput.value = '';
-              quickAddInput.focus();
               
-              // Show success feedback
-              const originalPlaceholder = quickAddInput.placeholder;
-              quickAddInput.placeholder = 'Task added! Add another...';
-              quickAddInput.style.borderColor = '#34c759';
+              // Check if we're already on the Anytime view
+              const currentPath = window.location.pathname;
+              const isAnytimeView = currentPath === '/anytime';
               
-              setTimeout(function() {
-                quickAddInput.placeholder = originalPlaceholder;
-                quickAddInput.style.borderColor = '#d1d1d6';
-              }, 2000);
-              
-              // Add task to current list if appropriate
-              window.addTaskToCurrentList(data.task);
+              if (isAnytimeView) {
+                // Already on Anytime view - just refresh and maintain focus
+                const originalPlaceholder = quickAddInput.placeholder;
+                quickAddInput.placeholder = 'Task added!';
+                quickAddInput.style.borderColor = '#34c759';
+                
+                setTimeout(function() {
+                  window.location.href = '/anytime?focus_quick_add=true';
+                }, 500);
+              } else {
+                // Not on Anytime view - redirect there
+                const originalPlaceholder = quickAddInput.placeholder;
+                quickAddInput.placeholder = 'Task added! Redirecting...';
+                quickAddInput.style.borderColor = '#34c759';
+                
+                setTimeout(function() {
+                  window.location.href = '/anytime?focus_quick_add=true';
+                }, 500);
+              }
             })
             .catch(error => {
               // Error feedback
@@ -279,10 +289,21 @@
           
           quickAddInput.addEventListener('blur', function() {
             this.style.backgroundColor = '#f9f9fb';
-            if (this.style.borderColor !== '#ff3b30' && this.style.borderColor !== '#34c759') {
-              this.style.borderColor = '#d1d1d6';
-            }
+            this.style.borderColor = '#d1d1d6';
           });
+          
+          // Check if we should focus the quick add input (after redirect)
+          const urlParams = new URLSearchParams(window.location.search);
+          if (urlParams.get('focus_quick_add') === 'true') {
+            // Remove the parameter from URL
+            const newUrl = window.location.pathname;
+            window.history.replaceState({}, document.title, newUrl);
+            
+            // Focus the input after a brief delay
+            setTimeout(function() {
+              quickAddInput.focus();
+            }, 100);
+          }
         }
         
         // Sign out button hover effect
@@ -332,67 +353,6 @@
           }
         }, 50);
       });
-    </script>
-
-    <script>
-      // Function to add task to current list if appropriate
-      window.addTaskToCurrentList = function(task) {
-        // Check if we're on a list page that should show this task
-        const currentPath = window.location.pathname;
-        const taskList = document.querySelector('.task-list');
-        
-        // Only add to Anytime list for now (since quick add creates tasks without dates)
-        if (currentPath === '/anytime' && taskList) {
-          // Check if there's an empty state
-          const emptyState = taskList.querySelector('.empty-state');
-          if (emptyState) {
-            // Remove empty state and create task list
-            emptyState.remove();
-          }
-          
-          // Create new task element
-          const taskElement = createTaskElement(task);
-          taskList.insertAdjacentHTML('afterbegin', taskElement);
-          
-          // Re-initialize task functionality for the new element
-          if (typeof window.initializeTaskListPage === 'function') {
-            window.initializeTaskListPage();
-          }
-        }
-      };
-      
-      // Function to create task HTML element
-      function createTaskElement(task) {
-        const notesIcon = task.notes ? '<span style="color: #86868b; font-size: 12px;">📄</span>' : '';
-        
-        return `
-          <div class="task-item" data-task-id="${task.id}" data-position="0" draggable="true" style="cursor: grab;">
-            <div class="drag-handle" style="margin-right: 8px; color: #d1d1d6; cursor: grab; user-select: none;">⋮⋮</div>
-            
-            <form class="task-checkbox-form" action="/tasks/${task.id}/complete" method="post">
-              <input type="hidden" name="_method" value="patch">
-              <input type="hidden" name="authenticity_token" value="${document.querySelector('meta[name="csrf-token"]').getAttribute('content')}">
-              <div class="task-checkbox" onclick="this.closest('form').submit()"></div>
-            </form>
-            
-            <div class="task-content" onclick="toggleTaskEdit(${task.id})" style="cursor: pointer; flex: 1;">
-              <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                <div style="flex: 1; min-width: 0;">
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <h3 class="task-title">${task.title}</h3>
-                    ${notesIcon}
-                  </div>
-                  <div class="task-meta"></div>
-                </div>
-              </div>
-            </div>
-            
-            <div class="task-actions" style="margin-left: auto; opacity: 0; transition: opacity 0.2s ease; display: flex; gap: 8px;">
-              <a href="/tasks/${task.id}/move_to_trash" class="task-action-btn" style="padding: 4px 8px; font-size: 12px; color: #ff3b30; text-decoration: none; border-radius: 4px; background-color: rgba(255, 59, 48, 0.1);" title="Move to trash" data-method="delete">🗑️ Trash</a>
-            </div>
-          </div>
-        `;
-      }
     </script>
 
     <script>

@@ -3,35 +3,35 @@ class TasksController < ApplicationController
   before_action :set_areas, only: [:new, :edit, :create, :update]
 
   def today
-    tasks = current_user.tasks.active.today.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.today.includes(:area, checklist_items: []).ordered
     @task_groups = group_tasks_by_area(tasks)
     @list_name = "Today"
     render :list
   end
 
   def upcoming
-    tasks = current_user.tasks.active.upcoming.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.upcoming.includes(:area, checklist_items: []).ordered
     @task_groups = group_tasks_by_area(tasks)
     @list_name = "Upcoming"
     render :list
   end
 
   def anytime
-    tasks = current_user.tasks.active.anytime.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.anytime.includes(:area, checklist_items: []).ordered
     @task_groups = group_tasks_by_area(tasks)
     @list_name = "Anytime"
     render :list
   end
 
   def someday
-    tasks = current_user.tasks.active.someday.includes(:area, :checklist_items).ordered
+    tasks = current_user.tasks.active.someday.includes(:area, checklist_items: []).ordered
     @task_groups = group_tasks_by_area(tasks)
     @list_name = "Someday"
     render :list
   end
 
   def completed
-    tasks = current_user.tasks.completed.includes(:area, :checklist_items).order(completed_at: :desc)
+    tasks = current_user.tasks.completed.includes(:area, checklist_items: []).order(completed_at: :desc)
     @task_groups = group_tasks_by_area(tasks)
     @list_name = "Completed"
     render :list
@@ -43,7 +43,7 @@ class TasksController < ApplicationController
   end
   
   def trash
-    @tasks = current_user.tasks.trashed.includes(:area, :checklist_items).order(trashed_at: :desc)
+    @tasks = current_user.tasks.trashed.includes(:area, checklist_items: []).order(trashed_at: :desc)
     @list_name = "Trash"
     render :list
   end

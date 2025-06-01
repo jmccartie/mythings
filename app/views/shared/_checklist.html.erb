@@ -12,7 +12,7 @@
   <div class="checklist-items" style="<%= 'display: none;' unless task.checklist_items.any? %>">
     <div class="existing-checklist-items">
       <% if task.persisted? %>
-        <% task.checklist_items.ordered.each_with_index do |item, index| %>
+        <% task.checklist_items.sort_by(&:position).each_with_index do |item, index| %>
           <%= form.fields_for :checklist_items, item do |item_form| %>
             <div class="checklist-item" data-item-index="<%= index %>" style="display: flex; align-items: center; margin-bottom: 8px; padding: 8px; border: 1px solid #f0f0f0; border-radius: 4px; background: #fafafa;">
               <div class="checklist-drag-handle" style="margin-right: 8px; color: #d1d1d6; cursor: grab; user-select: none; font-size: 10px;">

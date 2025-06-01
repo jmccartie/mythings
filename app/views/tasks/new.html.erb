@@ -9,3 +9,14 @@
       submit_text: "Create Task", 
       cancel_path: today_path %>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Initialize when date picker for new task form
+  if (window.WhenDatePicker) {
+    setTimeout(function() {
+      window.WhenDatePicker.init();
+    }, 100);
+  }
+});
+</script>
