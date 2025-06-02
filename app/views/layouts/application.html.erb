@@ -26,6 +26,48 @@
     <%= stylesheet_link_tag :app %>
     <%= javascript_importmap_tags %>
     <%= javascript_include_tag "react_app", "data-turbo-track": "reload", type: "module" %>
+    
+    <style>
+      /* Area drag-and-drop styles */
+      .area-item {
+        transition: all 0.2s ease;
+      }
+      
+      .area-item:hover .area-drag-handle {
+        opacity: 1 !important;
+      }
+      
+      .area-item.dragging {
+        opacity: 0.5;
+        transform: rotate(2deg);
+      }
+      
+      .area-drag-handle:active {
+        cursor: grabbing !important;
+      }
+      
+      .area-item[draggable="true"] {
+        cursor: move;
+      }
+      
+      /* Improve drag feedback */
+      .area-item.drag-over-top {
+        border-top: 3px solid #007aff !important;
+      }
+      
+      .area-item.drag-over-bottom {
+        border-bottom: 3px solid #007aff !important;
+      }
+      
+      /* Smooth transitions for reordering */
+      #areas-list {
+        transition: all 0.3s ease;
+      }
+      
+      .area-item .nav-link {
+        transition: all 0.2s ease;
+      }
+    </style>
   </head>
 
   <body>
@@ -141,10 +183,18 @@
                   + New Area
                 <% end %>
               </div>
-              <ul>
-                <% @areas.each do |area| %>
-                  <li>
-                    <%= link_to area_path(area), class: "nav-link area-drop-target", data: { area_id: area.id } do %>
+              <ul id="areas-list" style="position: relative;">
+                <% @areas.each_with_index do |area, index| %>
+                  <li class="area-item" 
+                      data-area-id="<%= area.id %>" 
+                      data-position="<%= index %>"
+                      style="position: relative;">
+                    <div class="area-drag-handle" 
+                         draggable="true"
+                         style="position: absolute; left: 2px; top: 50%; transform: translateY(-50%); color: #86868b; cursor: grab; user-select: none; font-size: 16px; opacity: 0; transition: opacity 0.2s ease; z-index: 10; padding: 6px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px;">
+                      ⋮⋮
+                    </div>
+                    <%= link_to area_path(area), class: "nav-link area-drop-target", data: { area_id: area.id }, style: "padding-left: 32px;" do %>
                       <span class="nav-icon" style="color: <%= area.color %>">●</span>
                       <span class="nav-text"><%= area.name %></span>
                       <% if area.tasks.active.count > 0 %>
@@ -321,7 +371,14 @@
           
           target.addEventListener('drop', function(e) {
             e.preventDefault();
-            const taskId = e.dataTransfer.getData('text/plain');
+            
+            // Get drag data
+            const dragData = e.dataTransfer.getData('text/plain');
+            
+            // Ignore area reordering drags
+            if (dragData === 'area-reorder') return;
+            
+            const taskId = dragData;
             const areaId = this.dataset.areaId;
             
             // Reset visual feedback
@@ -460,8 +517,183 @@
       window.addEventListener('pageshow', function(event) {
         setTimeout(function() {
           initializeTaskToAreaDragDrop();
+          initializeAreaReordering();
         }, 50);
       });
+    </script>
+
+    <script>
+      // Area Reordering Drag and Drop functionality
+      document.addEventListener('DOMContentLoaded', function() {
+        initializeAreaReordering();
+      });
+      
+      function initializeAreaReordering() {
+        const areasList = document.getElementById('areas-list');
+        if (!areasList) return;
+        
+        const areaItems = areasList.querySelectorAll('.area-item');
+        let draggedElement = null;
+        let draggedIndex = null;
+        
+        // Show drag handles on hover and set up drag functionality
+        areaItems.forEach((item, index) => {
+          const dragHandle = item.querySelector('.area-drag-handle');
+          
+          item.addEventListener('mouseenter', function() {
+            dragHandle.style.opacity = '1';
+            dragHandle.style.backgroundColor = 'rgba(0, 122, 255, 0.1)';
+          });
+          
+          item.addEventListener('mouseleave', function() {
+            if (item !== draggedElement) {
+              dragHandle.style.opacity = '0';
+              dragHandle.style.backgroundColor = '';
+            }
+          });
+          
+          // Handle dragging from the drag handle
+          dragHandle.addEventListener('dragstart', function(e) {
+            draggedElement = item;
+            draggedIndex = Array.from(areasList.children).indexOf(item);
+            item.style.opacity = '0.5';
+            dragHandle.style.opacity = '1';
+            
+            // Set drag data to identify this as an area drag
+            e.dataTransfer.setData('text/plain', 'area-reorder');
+            e.dataTransfer.effectAllowed = 'move';
+            
+            // Add visual feedback to other areas
+            areaItems.forEach(otherItem => {
+              if (otherItem !== item) {
+                otherItem.style.borderTop = '2px solid rgba(0, 122, 255, 0.3)';
+                otherItem.style.borderBottom = '2px solid rgba(0, 122, 255, 0.3)';
+              }
+            });
+          });
+          
+          dragHandle.addEventListener('dragend', function(e) {
+            item.style.opacity = '1';
+            dragHandle.style.opacity = '0';
+            
+            // Remove visual feedback
+            areaItems.forEach(otherItem => {
+              otherItem.style.borderTop = '';
+              otherItem.style.borderBottom = '';
+            });
+            
+            draggedElement = null;
+            draggedIndex = null;
+          });
+          
+          // Handle drop zones on area items
+          item.addEventListener('dragover', function(e) {
+            // Only handle area reordering drags
+            if (!draggedElement) return;
+            
+            e.preventDefault();
+            if (this === draggedElement) return;
+            
+            const rect = this.getBoundingClientRect();
+            const midpoint = rect.top + rect.height / 2;
+            
+            if (e.clientY < midpoint) {
+              this.style.borderTop = '3px solid #007aff';
+              this.style.borderBottom = '';
+            } else {
+              this.style.borderTop = '';
+              this.style.borderBottom = '3px solid #007aff';
+            }
+          });
+          
+          item.addEventListener('dragleave', function(e) {
+            if (draggedElement) {
+              this.style.borderTop = '2px solid rgba(0, 122, 255, 0.3)';
+              this.style.borderBottom = '2px solid rgba(0, 122, 255, 0.3)';
+            }
+          });
+          
+          item.addEventListener('drop', function(e) {
+            // Only handle area reordering drags
+            const dragData = e.dataTransfer.getData('text/plain');
+            if (dragData !== 'area-reorder' || !draggedElement) return;
+            
+            e.preventDefault();
+            e.stopPropagation();
+            
+            if (this === draggedElement) return;
+            
+            const rect = this.getBoundingClientRect();
+            const midpoint = rect.top + rect.height / 2;
+            const currentIndex = Array.from(areasList.children).indexOf(this);
+            
+            // Determine new position
+            let newIndex;
+            if (e.clientY < midpoint) {
+              newIndex = currentIndex;
+            } else {
+              newIndex = currentIndex + 1;
+            }
+            
+            // Adjust for the dragged element's current position
+            if (draggedIndex < newIndex) {
+              newIndex--;
+            }
+            
+            // Move the element in the DOM
+            if (newIndex < areasList.children.length) {
+              areasList.insertBefore(draggedElement, areasList.children[newIndex]);
+            } else {
+              areasList.appendChild(draggedElement);
+            }
+            
+            // Update positions on the server
+            updateAreaPositions();
+          });
+        });
+      }
+      
+      function updateAreaPositions() {
+        const areasList = document.getElementById('areas-list');
+        if (!areasList) return;
+        
+        const positions = Array.from(areasList.children).map((item, index) => ({
+          id: parseInt(item.dataset.areaId),
+          position: index + 1
+        }));
+        
+        fetch('/areas/update_positions', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+          },
+          body: JSON.stringify({ positions: positions })
+        })
+        .then(response => {
+          if (response.ok) {
+            showNotification('Areas reordered successfully!', 'success');
+            
+            // Update the data-position attributes
+            positions.forEach((pos, index) => {
+              const item = areasList.children[index];
+              item.dataset.position = pos.position;
+            });
+            
+            // Reload the page after a short delay to update task lists
+            setTimeout(() => {
+              location.reload();
+            }, 1000);
+          } else {
+            throw new Error('Failed to update positions');
+          }
+        })
+        .catch(error => {
+          console.error('Error updating area positions:', error);
+          showNotification('Error reordering areas. Please try again.', 'error');
+          location.reload(); // Reload to restore original order
+        });
+      }
     </script>
 
     <% if user_signed_in? && defined?(@areas) %>
@@ -893,6 +1125,7 @@
             
           case 'weekly':
             data.interval = parseInt(document.getElementById('weekly-number').value);
+            data.day_of_week = parseInt(document.getElementById('weekly-day-of-week').value);
             data.day_of_week = parseInt(document.getElementById('weekly-day').value);
             data.start_date = document.getElementById('weekly-start-date').value;
             data.ends_type = document.getElementById('weekly-ends-type').value;

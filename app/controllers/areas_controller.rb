@@ -38,6 +38,31 @@ class AreasController < ApplicationController
     redirect_to today_path, notice: 'Area was successfully deleted.'
   end
 
+  def update_positions
+    positions = params[:positions]
+    
+    Area.transaction do
+      # First, set all positions to negative values to avoid uniqueness conflicts
+      positions.each_with_index do |position_data, index|
+        area = current_user.areas.find(position_data[:id])
+        area.update_column(:position, -(index + 1))
+      end
+      
+      # Then set the correct positive positions
+      positions.each do |position_data|
+        area = current_user.areas.find(position_data[:id])
+        area.update_column(:position, position_data[:position])
+      end
+    end
+    
+    head :ok
+  rescue ActiveRecord::RecordNotFound
+    head :not_found
+  rescue => e
+    Rails.logger.error "Error updating area positions: #{e.message}"
+    head :unprocessable_entity
+  end
+
   private
 
   def set_area
@@ -56,7 +81,7 @@ class AreasController < ApplicationController
     # Group tasks with areas by area name
     grouped_with_areas = tasks_with_areas.group_by { |task| task.area.name }
     
-    # Sort area groups alphabetically
+    # Sort area groups by area position (not alphabetically)
     sorted_groups = {}
     
     # Add tasks without areas first (no header)
@@ -64,9 +89,11 @@ class AreasController < ApplicationController
       sorted_groups[nil] = tasks_without_areas
     end
     
-    # Add area groups alphabetically
-    grouped_with_areas.sort.each do |area_name, area_tasks|
-      sorted_groups[area_name] = area_tasks
+    # Get areas in position order and add their task groups
+    current_user.areas.ordered.each do |area|
+      if grouped_with_areas[area.name].present?
+        sorted_groups[area.name] = grouped_with_areas[area.name]
+      end
     end
     
     sorted_groups

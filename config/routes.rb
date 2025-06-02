@@ -19,6 +19,9 @@ Rails.application.routes.draw do
   
   resources :areas, except: [:index] do
     resources :tasks, except: [:index]
+    collection do
+      patch :update_positions
+    end
   end
   
   resources :tasks, except: [:index] do

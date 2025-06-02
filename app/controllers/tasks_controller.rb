@@ -187,7 +187,7 @@ class TasksController < ApplicationController
     # Group tasks with areas by area name
     grouped_with_areas = tasks_with_areas.group_by { |task| task.area.name }
     
-    # Sort area groups alphabetically
+    # Sort area groups by area position (not alphabetically)
     sorted_groups = {}
     
     # Add tasks without areas first (no header)
@@ -195,9 +195,11 @@ class TasksController < ApplicationController
       sorted_groups[nil] = tasks_without_areas
     end
     
-    # Add area groups alphabetically
-    grouped_with_areas.sort.each do |area_name, area_tasks|
-      sorted_groups[area_name] = area_tasks
+    # Get areas in position order and add their task groups
+    current_user.areas.ordered.each do |area|
+      if grouped_with_areas[area.name].present?
+        sorted_groups[area.name] = grouped_with_areas[area.name]
+      end
     end
     
     sorted_groups
