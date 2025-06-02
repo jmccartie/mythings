@@ -1,0 +1,87 @@
+<div class="content-header">
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+      <h1 class="content-title">Recurring Tasks</h1>
+      <p class="content-subtitle">Manage your repeating to-dos • <%= pluralize(@recurring_tasks.count, 'recurring task') %></p>
+    </div>
+    <button type="button" onclick="openRecurringTaskModal()" class="btn btn-primary">
+      <span style="margin-right: 8px;">+</span>
+      New Repeating To-Do
+    </button>
+  </div>
+</div>
+
+<div class="recurring-tasks-list">
+  <% if @recurring_tasks.any? %>
+    <% @recurring_tasks.each do |recurring_task| %>
+      <div class="recurring-task-item" style="background: white; border: 1px solid #e5e5e7; border-radius: 8px; padding: 20px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+          <div style="flex: 1;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+              <h3 style="margin: 0; font-size: 18px; font-weight: 600; color: #1d1d1f;"><%= recurring_task.title %></h3>
+              <% if recurring_task.area %>
+                <span style="display: flex; align-items: center; gap: 4px; font-size: 12px; color: #86868b;">
+                  <span style="color: <%= recurring_task.area.color %>; font-size: 8px;">●</span>
+                  <%= recurring_task.area.name %>
+                </span>
+              <% end %>
+            </div>
+            
+            <p style="margin: 0 0 8px; color: #86868b; font-size: 14px;"><%= recurring_task.description %></p>
+            
+            <% if recurring_task.notes.present? %>
+              <p style="margin: 0 0 12px; color: #86868b; font-size: 13px;"><%= recurring_task.notes %></p>
+            <% end %>
+            
+            <div style="display: flex; gap: 16px; font-size: 12px; color: #86868b;">
+              <span>Created: <%= recurring_task.created_at.strftime('%b %d, %Y') %></span>
+              <span>Tasks generated: <%= recurring_task.occurrences_created %></span>
+              <% if recurring_task.ends_type == 'after' %>
+                <span>Limit: <%= recurring_task.after_count %> times</span>
+              <% elsif recurring_task.ends_type == 'date' %>
+                <span>Ends: <%= recurring_task.end_date.strftime('%b %d, %Y') %></span>
+              <% end %>
+            </div>
+          </div>
+          
+          <div style="display: flex; gap: 8px; margin-left: 16px;">
+            <button onclick="editRecurringTask(<%= recurring_task.id %>)" 
+                class="btn btn-secondary" 
+                style="padding: 6px 12px; font-size: 12px;">
+              Edit
+            </button>
+            
+            <%= button_to "Delete", recurring_task, 
+                method: :delete,
+                class: "btn", 
+                style: "padding: 6px 12px; font-size: 12px; background-color: rgba(255, 59, 48, 0.1); color: #ff3b30; border: 1px solid rgba(255, 59, 48, 0.3);",
+                data: { confirm: "Are you sure? This will delete the recurring task and all its generated tasks." } %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  <% else %>
+    <div class="empty-state">
+      <div class="empty-state-icon">🔄</div>
+      <h2 class="empty-state-title">No recurring tasks yet</h2>
+      <p class="empty-state-subtitle">Create repeating to-dos to automate your routine tasks.</p>
+      <button type="button" onclick="openRecurringTaskModal()" class="btn btn-primary" style="margin-top: 16px;">
+        <span style="margin-right: 8px;">+</span>
+        Create Your First Repeating To-Do
+      </button>
+    </div>
+  <% end %>
+</div>
+
+<style>
+.recurring-task-item:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
+  transition: all 0.2s ease;
+}
+
+.btn:hover {
+  transform: scale(1.02);
+  transition: transform 0.1s ease;
+}
+</style> 

@@ -1,6 +1,7 @@
 class Task < ApplicationRecord
   belongs_to :user
   belongs_to :area, optional: true
+  belongs_to :recurring_task, optional: true
   has_many :checklist_items, dependent: :destroy
   
   accepts_nested_attributes_for :checklist_items, allow_destroy: true, reject_if: proc { |attributes| attributes['content'].blank? }

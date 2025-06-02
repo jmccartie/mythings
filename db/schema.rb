@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2025_05_31_233348) do
+ActiveRecord::Schema[8.0].define(version: 2025_06_02_002916) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -35,6 +35,31 @@ ActiveRecord::Schema[8.0].define(version: 2025_05_31_233348) do
     t.index ["task_id"], name: "index_checklist_items_on_task_id"
   end
 
+  create_table "recurring_tasks", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "title", null: false
+    t.text "notes"
+    t.bigint "area_id"
+    t.string "recurring_type", null: false
+    t.integer "interval", default: 1
+    t.integer "day_of_week"
+    t.string "day_type"
+    t.string "day_of_week_value"
+    t.integer "month"
+    t.date "start_date"
+    t.string "ends_type", default: "never"
+    t.date "end_date"
+    t.integer "after_count"
+    t.string "unit"
+    t.integer "occurrences_created", default: 0
+    t.date "last_generated_date"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["area_id"], name: "index_recurring_tasks_on_area_id"
+    t.index ["start_date"], name: "index_recurring_tasks_on_start_date"
+    t.index ["user_id"], name: "index_recurring_tasks_on_user_id"
+  end
+
   create_table "tasks", force: :cascade do |t|
     t.string "title"
     t.text "notes"
@@ -47,7 +72,9 @@ ActiveRecord::Schema[8.0].define(version: 2025_05_31_233348) do
     t.datetime "updated_at", null: false
     t.datetime "trashed_at"
     t.bigint "user_id", null: false
+    t.bigint "recurring_task_id"
     t.index ["area_id"], name: "index_tasks_on_area_id"
+    t.index ["recurring_task_id"], name: "index_tasks_on_recurring_task_id"
     t.index ["user_id"], name: "index_tasks_on_user_id"
   end
 
@@ -66,6 +93,9 @@ ActiveRecord::Schema[8.0].define(version: 2025_05_31_233348) do
 
   add_foreign_key "areas", "users"
   add_foreign_key "checklist_items", "tasks"
+  add_foreign_key "recurring_tasks", "areas"
+  add_foreign_key "recurring_tasks", "users"
   add_foreign_key "tasks", "areas"
+  add_foreign_key "tasks", "recurring_tasks"
   add_foreign_key "tasks", "users"
 end

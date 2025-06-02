@@ -27,6 +27,7 @@ class ApplicationController < ActionController::Base
   
   def load_sidebar_data
     return unless user_signed_in?
+    return if request.format.json? # Skip for JSON/API requests
     
     @areas = current_user.areas.includes(:tasks).ordered
     @today_count = current_user.tasks.active.today.count
@@ -36,5 +37,6 @@ class ApplicationController < ActionController::Base
     @overdue_count = current_user.tasks.overdue.count
     @completed_count = current_user.tasks.completed.count
     @trash_count = current_user.tasks.trashed.count
+    @recurring_tasks_count = current_user.recurring_tasks.count
   end
 end

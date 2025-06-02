@@ -8,4 +8,5 @@ class User < ApplicationRecord
          
   has_many :areas, dependent: :destroy
   has_many :tasks, dependent: :destroy
+  has_many :recurring_tasks, dependent: :destroy
 end

@@ -14,6 +14,9 @@ Rails.application.routes.draw do
   get "trash", to: "tasks#trash"
   delete "empty_trash", to: "tasks#empty_trash"
   
+  # Recurring tasks
+  resources :recurring_tasks
+  
   resources :areas, except: [:index] do
     resources :tasks, except: [:index]
   end
