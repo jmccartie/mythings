@@ -4,12 +4,20 @@ const WhenDatePicker = ({
   fieldName, 
   labelText, 
   currentValue, 
+  value, // Add support for 'value' prop as alias
   helpText, 
   variant = 'regular', // 'regular' or 'inline'
   containerStyle = {},
   onChange 
 }) => {
   // Helper functions defined first so they can be used throughout the component
+  const containerRef = useRef(null);
+  const dropdownRef = useRef(null);
+  const isInitialMount = useRef(true);
+
+  // Use value or currentValue (value takes precedence)
+  const initialValue = value || currentValue;
+
   const getTodayString = () => {
     const today = new Date();
     const year = today.getFullYear();
@@ -28,51 +36,35 @@ const WhenDatePicker = ({
   };
 
   const formatButtonText = (dateValue) => {
-    if (!dateValue) {
-      return 'Someday';
-    }
-
-    const todayString = getTodayString();
-    const tomorrowString = getTomorrowString();
-
-    if (dateValue === todayString) {
+    if (!dateValue) return 'Someday';
+    
+    const today = getTodayString();
+    const tomorrow = getTomorrowString();
+    
+    if (dateValue === today) {
       return 'Today';
-    } else if (dateValue === tomorrowString) {
+    } else if (dateValue === tomorrow) {
       return 'Tomorrow';
     } else {
-      // Format as "Mon, Dec 25" or similar
-      // Parse the date string manually to avoid timezone issues
-      const [year, month, day] = dateValue.split('-').map(Number);
-      const date = new Date(year, month - 1, day); // month is 0-indexed
-      const options = { weekday: 'short', month: 'short', day: 'numeric' };
-      return date.toLocaleDateString('en-US', options);
+      // Format as "Jan 15" or similar
+      const date = new Date(dateValue + 'T00:00:00');
+      return date.toLocaleDateString('en-US', { 
+        month: 'short', 
+        day: 'numeric' 
+      });
     }
   };
 
   // Initialize with proper date logic
   const getInitialDate = () => {
-    const todayString = getTodayString();
-    
-    if (!currentValue) {
-      return todayString;
+    if (initialValue) {
+      return initialValue;
     }
-    
-    // If currentValue exists, use it (for editing existing tasks)
-    // But validate it's not obviously wrong for new tasks
-    
-    // If the form is for a new task and currentValue is tomorrow or later,
-    // it's probably a timezone issue, so use today instead
-    if (currentValue > todayString) {
-      return todayString;
-    }
-    
-    return currentValue;
+    return getTodayString();
   };
 
-  const [isOpen, setIsOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(getInitialDate());
-  const containerRef = useRef(null);
-  const dropdownRef = useRef(null);
+  const [isOpen, setIsOpen] = useState(false);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -88,6 +80,13 @@ const WhenDatePicker = ({
 
   // Update parent form when date changes
   useEffect(() => {
+    // Skip the initial mount
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    
+    // Only call onChange after initial mount
     if (onChange) {
       onChange(selectedDate);
     }
@@ -97,7 +96,7 @@ const WhenDatePicker = ({
     if (hiddenField) {
       hiddenField.value = selectedDate;
     }
-  }, [selectedDate, fieldName, onChange]);
+  }, [selectedDate, fieldName]);
 
   const handleToggleDropdown = (e) => {
     e.preventDefault();

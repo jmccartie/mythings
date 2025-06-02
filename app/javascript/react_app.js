@@ -2,10 +2,14 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import QuickAddForm from './components/QuickAddForm';
 import WhenDatePicker from './components/WhenDatePicker';
+import TaskList from './components/TaskList';
+import Checklist from './components/Checklist';
 
 // Component registry
 const components = {
-  QuickAddForm
+  QuickAddForm,
+  TaskList,
+  Checklist
 };
 
 // Initialize Quick Add Form
@@ -16,6 +20,44 @@ function initializeQuickAddForm() {
     const root = createRoot(container);
     root.render(<QuickAddForm />);
   }
+}
+
+// Initialize Task Lists
+function initializeTaskLists() {
+  const containers = document.querySelectorAll('.task-list-react:not([data-react-initialized])');
+  
+  containers.forEach(container => {
+    // Get data from script tag instead of data attributes
+    const dataScript = document.getElementById('task-list-data');
+    if (!dataScript) {
+      console.error('Task list data script not found');
+      return;
+    }
+    
+    try {
+      const data = JSON.parse(dataScript.textContent);
+      const { taskGroups, listName, areas, currentArea } = data;
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+      
+      // Mark as initialized
+      container.setAttribute('data-react-initialized', 'true');
+      
+      // Create root and render component
+      const root = createRoot(container);
+      root.render(
+        <TaskList
+          initialTaskGroups={taskGroups}
+          listName={listName}
+          areas={areas}
+          currentArea={currentArea}
+          csrfToken={csrfToken}
+        />
+      );
+    } catch (error) {
+      console.error('Error initializing TaskList:', error);
+      console.error('Script content:', dataScript?.textContent);
+    }
+  });
 }
 
 // Initialize When Date Pickers
@@ -105,6 +147,62 @@ function initializeWhenDatePickers() {
   });
 }
 
+// Initialize Checklists
+function initializeChecklists() {
+  const containers = document.querySelectorAll('.checklist-container:not([data-react-initialized])');
+  
+  containers.forEach(container => {
+    const taskId = container.dataset.taskId || 'new';
+    
+    // Extract existing checklist items from the DOM
+    const existingItems = [];
+    const itemElements = container.querySelectorAll('.checklist-item');
+    
+    itemElements.forEach((itemElement, index) => {
+      const idField = itemElement.querySelector('input[name*="[id]"]');
+      const contentField = itemElement.querySelector('input[name*="[content]"], .checklist-input');
+      const completedField = itemElement.querySelector('input[name*="[completed]"], .checklist-completed-field');
+      const positionField = itemElement.querySelector('input[name*="[position]"]');
+      const destroyField = itemElement.querySelector('input[name*="[_destroy]"], .destroy-field');
+      
+      // Skip if marked for destruction
+      if (destroyField && destroyField.value === '1') return;
+      
+      const item = {
+        id: idField ? idField.value : null,
+        content: contentField ? (contentField.value || contentField.textContent || '') : '',
+        completed: completedField ? (completedField.value === 'true' || completedField.checked) : false,
+        position: positionField ? parseInt(positionField.value) : index,
+        _destroy: false
+      };
+      
+      // Only add items with content or existing IDs
+      if (item.content.trim() || item.id) {
+        existingItems.push(item);
+      }
+    });
+    
+    // Sort by position
+    existingItems.sort((a, b) => a.position - b.position);
+    
+    // Mark as initialized
+    container.setAttribute('data-react-initialized', 'true');
+    
+    // Clear existing content
+    container.innerHTML = '';
+    
+    // Create root and render component
+    const root = createRoot(container);
+    root.render(
+      <Checklist
+        taskId={taskId}
+        initialItems={existingItems}
+        fieldName="task[checklist_items_attributes]"
+      />
+    );
+  });
+}
+
 // Initialize generic React components from registry
 function initializeGenericComponents() {
   // Find all elements with data-react-component attribute that haven't been initialized
@@ -140,7 +238,9 @@ function initializeGenericComponents() {
 // Initialize all React components
 function initializeReactComponents() {
   initializeQuickAddForm();
+  initializeTaskLists();
   initializeWhenDatePickers();
+  initializeChecklists();
   initializeGenericComponents();
 }
 
@@ -148,6 +248,8 @@ function initializeReactComponents() {
 function reinitializeReactComponents() {
   // Only initialize new components that haven't been initialized yet
   initializeWhenDatePickers();
+  initializeTaskLists();
+  initializeChecklists();
 }
 
 // Initialize on DOM ready

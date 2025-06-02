@@ -11,6 +11,10 @@ class Area < ApplicationRecord
   before_validation :set_position, on: :create
   before_validation :set_default_color, on: :create
   
+  def active_tasks_count
+    tasks.active.count
+  end
+  
   private
   
   def set_position

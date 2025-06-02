@@ -197,8 +197,8 @@
                     <%= link_to area_path(area), class: "nav-link area-drop-target", data: { area_id: area.id }, style: "padding-left: 32px;" do %>
                       <span class="nav-icon" style="color: <%= area.color %>">●</span>
                       <span class="nav-text"><%= area.name %></span>
-                      <% if area.tasks.active.count > 0 %>
-                        <span class="nav-count"><%= area.tasks.active.count %></span>
+                      <% if area.active_tasks_count > 0 %>
+                        <span class="nav-count"><%= area.active_tasks_count %></span>
                       <% else %>
                         <span class="nav-dash">—</span>
                       <% end %>
@@ -322,201 +322,17 @@
     </script>
 
     <script>
-      // Task to Area Drag and Drop functionality
+      // Task to Area Drag and Drop functionality - DISABLED (now handled by React TaskList)
       document.addEventListener('DOMContentLoaded', function() {
-        initializeTaskToAreaDragDrop();
+        // Disabled - React TaskList component handles this now
+        
+        // But still initialize area reordering
+        initializeAreaReordering();
       });
       
-      function initializeTaskToAreaDragDrop() {
-        // Make task items draggable (they already have draggable="true")
-        const taskItems = document.querySelectorAll('.task-item[draggable="true"]');
-        const areaDropTargets = document.querySelectorAll('.area-drop-target');
-        
-        // Add drag event listeners to task items
-        taskItems.forEach(taskItem => {
-          taskItem.addEventListener('dragstart', function(e) {
-            e.dataTransfer.setData('text/plain', this.dataset.taskId);
-            e.dataTransfer.effectAllowed = 'move';
-            this.style.opacity = '0.5';
-            
-            // Add visual feedback to drop targets
-            areaDropTargets.forEach(target => {
-              target.style.backgroundColor = 'rgba(0, 122, 255, 0.1)';
-              target.style.borderLeft = '3px solid #007aff';
-            });
-          });
-          
-          taskItem.addEventListener('dragend', function(e) {
-            this.style.opacity = '1';
-            
-            // Remove visual feedback from drop targets
-            areaDropTargets.forEach(target => {
-              target.style.backgroundColor = '';
-              target.style.borderLeft = '';
-            });
-          });
-        });
-        
-        // Add drop event listeners to area targets
-        areaDropTargets.forEach(target => {
-          target.addEventListener('dragover', function(e) {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            this.style.backgroundColor = 'rgba(0, 122, 255, 0.2)';
-          });
-          
-          target.addEventListener('dragleave', function(e) {
-            this.style.backgroundColor = 'rgba(0, 122, 255, 0.1)';
-          });
-          
-          target.addEventListener('drop', function(e) {
-            e.preventDefault();
-            
-            // Get drag data
-            const dragData = e.dataTransfer.getData('text/plain');
-            
-            // Ignore area reordering drags
-            if (dragData === 'area-reorder') return;
-            
-            const taskId = dragData;
-            const areaId = this.dataset.areaId;
-            
-            // Reset visual feedback
-            this.style.backgroundColor = '';
-            this.style.borderLeft = '';
-            
-            // Update task area via AJAX
-            updateTaskArea(taskId, areaId);
-          });
-        });
-      }
-      
-      function updateTaskArea(taskId, areaId) {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-        
-        fetch(`/tasks/${taskId}/update_area`, {
-          method: 'PATCH',
-          headers: {
-            'X-CSRF-Token': csrfToken,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify({
-            area_id: areaId
-          })
-        })
-        .then(response => {
-          if (response.ok) {
-            return response.json();
-          } else {
-            throw new Error('Network response was not ok');
-          }
-        })
-        .then(data => {
-          // Success - remove task from current view or update its display
-          const taskElement = document.querySelector(`[data-task-id="${taskId}"]`);
-          if (taskElement) {
-            // Add success animation
-            taskElement.style.transform = 'scale(0.95)';
-            taskElement.style.opacity = '0.7';
-            
-            setTimeout(() => {
-              // If we're viewing a specific area and task was moved to different area, remove it
-              const currentPath = window.location.pathname;
-              const isAreaView = currentPath.match(/\/areas\/(\d+)/);
-              
-              if (isAreaView) {
-                const currentAreaId = isAreaView[1];
-                if (areaId !== currentAreaId) {
-                  taskElement.style.transition = 'all 0.3s ease';
-                  taskElement.style.transform = 'translateX(100%)';
-                  taskElement.style.opacity = '0';
-                  
-                  setTimeout(() => {
-                    taskElement.remove();
-                  }, 300);
-                } else {
-                  // Reset animation if staying in same area
-                  taskElement.style.transform = '';
-                  taskElement.style.opacity = '';
-                }
-              } else {
-                // For smart lists, just update the area display
-                const areaDisplay = taskElement.querySelector('.task-area');
-                if (areaDisplay && areaId) {
-                  // Update area display (would need area info from response)
-                  location.reload(); // Simple solution for now
-                } else if (areaDisplay && !areaId) {
-                  // Remove area display
-                  areaDisplay.remove();
-                } else {
-                  // Reload to show updated area
-                  location.reload();
-                }
-              }
-            }, 100);
-          }
-          
-          // Show success message
-          showNotification('Task moved successfully!', 'success');
-        })
-        .catch(error => {
-          console.error('Error updating task area:', error);
-          showNotification('Error moving task. Please try again.', 'error');
-        });
-      }
-      
-      function showNotification(message, type = 'success') {
-        // Remove any existing notifications
-        const existingNotification = document.querySelector('.notification');
-        if (existingNotification) {
-          existingNotification.remove();
-        }
-        
-        // Create notification element
-        const notification = document.createElement('div');
-        notification.className = 'notification';
-        notification.style.cssText = `
-          position: fixed;
-          top: 20px;
-          right: 20px;
-          padding: 16px 20px;
-          border-radius: 8px;
-          color: white;
-          font-weight: 500;
-          font-size: 14px;
-          z-index: 10000;
-          max-width: 400px;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-          transform: translateX(100%);
-          transition: transform 0.3s ease;
-          ${type === 'success' ? 'background-color: #34c759;' : 'background-color: #ff3b30;'}
-        `;
-        notification.textContent = message;
-        
-        // Add to page
-        document.body.appendChild(notification);
-        
-        // Animate in
-        setTimeout(() => {
-          notification.style.transform = 'translateX(0)';
-        }, 10);
-        
-        // Auto remove after 4 seconds
-        setTimeout(() => {
-          notification.style.transform = 'translateX(100%)';
-          setTimeout(() => {
-            if (notification.parentNode) {
-              notification.remove();
-            }
-          }, 300);
-        }, 4000);
-      }
-      
-      // Re-initialize drag and drop when page content changes
+      // Re-initialize area reordering when page content changes
       window.addEventListener('pageshow', function(event) {
         setTimeout(function() {
-          initializeTaskToAreaDragDrop();
           initializeAreaReordering();
         }, 50);
       });
@@ -672,7 +488,7 @@
         })
         .then(response => {
           if (response.ok) {
-            showNotification('Areas reordered successfully!', 'success');
+            showAreaNotification('Areas reordered successfully!', 'success');
             
             // Update the data-position attributes
             positions.forEach((pos, index) => {
@@ -690,576 +506,63 @@
         })
         .catch(error => {
           console.error('Error updating area positions:', error);
-          showNotification('Error reordering areas. Please try again.', 'error');
+          showAreaNotification('Error reordering areas. Please try again.', 'error');
           location.reload(); // Reload to restore original order
         });
       }
-    </script>
-
-    <% if user_signed_in? && defined?(@areas) %>
-      <script>
-        // Pass areas data to JavaScript
-        window.areasData = <%= raw @areas.map { |area| { id: area.id, name: area.name } }.to_json %>;
-      </script>
-    <% end %>
-
-    <script>
-      // Recurring Task Modal functionality
-      function openRecurringTaskModal() {
-        const modal = document.getElementById('recurring-task-modal');
-        modal.style.display = 'flex';
-        
-        // Set default dates
-        const today = new Date().toISOString().split('T')[0];
-        document.getElementById('daily-start-date').value = today;
-        document.getElementById('weekly-start-date').value = today;
-        document.getElementById('monthly-start-date').value = today;
-        document.getElementById('yearly-start-date').value = today;
-        
-        // Initialize previews
-        updateRecurringPreview();
-        
-        // Add event listeners
-        document.getElementById('recurring-type').addEventListener('change', handleRecurringTypeChange);
-        document.querySelectorAll('#recurring-step-1 input, #recurring-step-1 select').forEach(input => {
-          input.addEventListener('change', updateRecurringPreview);
-        });
-        
-        // Add event listeners for "Ends" dropdowns
-        ['daily', 'weekly', 'monthly', 'yearly'].forEach(type => {
-          const endsSelect = document.getElementById(`${type}-ends-type`);
-          const endDateInput = document.getElementById(`${type}-end-date`);
-          const afterContainer = document.getElementById(`${type}-after-container`);
-          
-          if (endsSelect && endDateInput && afterContainer) {
-            endsSelect.addEventListener('change', function() {
-              // Hide all options first
-              endDateInput.style.display = 'none';
-              afterContainer.style.display = 'none';
-              
-              // Show the appropriate option
-              if (this.value === 'date') {
-                endDateInput.style.display = 'block';
-              } else if (this.value === 'after') {
-                afterContainer.style.display = 'flex';
-              } else {
-                // 'never' - both stay hidden
-                endDateInput.value = '';
-              }
-            });
-          }
-        });
-      }
       
-      function closeRecurringTaskModal() {
-        const modal = document.getElementById('recurring-task-modal');
-        modal.style.display = 'none';
-        
-        // Clear editing state and stored task data
-        delete modal.dataset.editingId;
-        delete modal.dataset.taskTitle;
-        delete modal.dataset.taskNotes;
-        delete modal.dataset.taskAreaId;
-        
-        // Reset modal title
-        const modalTitle = modal.querySelector('h2');
-        if (modalTitle) {
-          modalTitle.textContent = 'New Repeating To-Do';
+      function showAreaNotification(message, type = 'success') {
+        // Remove any existing notifications
+        const existingNotification = document.querySelector('.notification');
+        if (existingNotification) {
+          existingNotification.remove();
         }
         
-        // Reset to step 1
-        document.getElementById('recurring-step-1').style.display = 'block';
-        document.getElementById('recurring-step-2').style.display = 'none';
-        
-        // Reset form
-        document.getElementById('recurring-type').value = 'after_completion';
-        handleRecurringTypeChange();
-      }
-      
-      function editRecurringTask(recurringTaskId) {
-        // Fetch the recurring task data
-        fetch(`/recurring_tasks/${recurringTaskId}.json`)
-          .then(response => response.json())
-          .then(data => {
-            // Open the modal
-            openRecurringTaskModal();
-            
-            // Update modal title
-            const modalTitle = document.querySelector('#recurring-task-modal h2');
-            if (modalTitle) {
-              modalTitle.textContent = 'Edit Repeating To-Do';
-            }
-            
-            // Populate the form with existing data
-            populateRecurringTaskForm(data);
-            
-            // Store the ID for updating instead of creating
-            document.getElementById('recurring-task-modal').dataset.editingId = recurringTaskId;
-            
-            // Store task data for when we get to step 2
-            document.getElementById('recurring-task-modal').dataset.taskTitle = data.title || '';
-            document.getElementById('recurring-task-modal').dataset.taskNotes = data.notes || '';
-            document.getElementById('recurring-task-modal').dataset.taskAreaId = data.area_id || '';
-          })
-          .catch(error => {
-            console.error('Error fetching recurring task:', error);
-            alert('Error loading recurring task data');
-          });
-      }
-      
-      function populateRecurringTaskForm(data) {
-        // Set the recurring type
-        document.getElementById('recurring-type').value = data.recurring_type;
-        handleRecurringTypeChange();
-        
-        // Populate fields based on type
-        switch (data.recurring_type) {
-          case 'after_completion':
-            document.getElementById('after-completion-number').value = data.interval || 1;
-            document.getElementById('after-completion-unit').value = data.unit || 'days';
-            break;
-            
-          case 'daily':
-            document.getElementById('daily-number').value = data.interval || 1;
-            document.getElementById('daily-start-date').value = data.start_date;
-            document.getElementById('daily-ends-type').value = data.ends_type || 'never';
-            if (data.ends_type === 'date' && data.end_date) {
-              document.getElementById('daily-end-date').value = data.end_date;
-              document.getElementById('daily-end-date').style.display = 'block';
-            } else if (data.ends_type === 'after' && data.after_count) {
-              document.getElementById('daily-after-count').value = data.after_count;
-              document.getElementById('daily-after-container').style.display = 'flex';
-            }
-            break;
-            
-          case 'weekly':
-            document.getElementById('weekly-number').value = data.interval || 1;
-            document.getElementById('weekly-day-of-week').value = data.day_of_week || 1;
-            document.getElementById('weekly-start-date').value = data.start_date;
-            document.getElementById('weekly-ends-type').value = data.ends_type || 'never';
-            if (data.ends_type === 'date' && data.end_date) {
-              document.getElementById('weekly-end-date').value = data.end_date;
-              document.getElementById('weekly-end-date').style.display = 'block';
-            } else if (data.ends_type === 'after' && data.after_count) {
-              document.getElementById('weekly-after-count').value = data.after_count;
-              document.getElementById('weekly-after-container').style.display = 'flex';
-            }
-            break;
-            
-          case 'monthly':
-            document.getElementById('monthly-number').value = data.interval || 1;
-            document.getElementById('monthly-day-type').value = data.day_type || '1';
-            document.getElementById('monthly-day-of-week').value = data.day_of_week_value || 'day';
-            document.getElementById('monthly-start-date').value = data.start_date;
-            document.getElementById('monthly-ends-type').value = data.ends_type || 'never';
-            if (data.ends_type === 'date' && data.end_date) {
-              document.getElementById('monthly-end-date').value = data.end_date;
-              document.getElementById('monthly-end-date').style.display = 'block';
-            } else if (data.ends_type === 'after' && data.after_count) {
-              document.getElementById('monthly-after-count').value = data.after_count;
-              document.getElementById('monthly-after-container').style.display = 'flex';
-            }
-            break;
-            
-          case 'yearly':
-            document.getElementById('yearly-number').value = data.interval || 1;
-            document.getElementById('yearly-day-type').value = data.day_type || '1';
-            document.getElementById('yearly-day-of-week').value = data.day_of_week_value || 'day';
-            document.getElementById('yearly-month').value = data.month || 0;
-            document.getElementById('yearly-start-date').value = data.start_date;
-            document.getElementById('yearly-ends-type').value = data.ends_type || 'never';
-            if (data.ends_type === 'date' && data.end_date) {
-              document.getElementById('yearly-end-date').value = data.end_date;
-              document.getElementById('yearly-end-date').style.display = 'block';
-            } else if (data.ends_type === 'after' && data.after_count) {
-              document.getElementById('yearly-after-count').value = data.after_count;
-              document.getElementById('yearly-after-container').style.display = 'flex';
-            }
-            break;
-        }
-        
-        // Update the preview
-        updateRecurringPreview();
-      }
-      
-      function handleRecurringTypeChange() {
-        const typeElement = document.getElementById('recurring-type');
-        if (!typeElement) return; // Exit if modal is not available
-        
-        const type = typeElement.value;
-        
-        // Hide all options
-        document.querySelectorAll('.recurring-options').forEach(option => {
-          option.style.display = 'none';
-        });
-        
-        // Show selected option
-        const targetElement = document.getElementById(type + '-options');
-        if (targetElement) {
-          targetElement.style.display = 'block';
-        }
-        
-        updateRecurringPreview();
-      }
-      
-      function updateRecurringPreview() {
-        const typeElement = document.getElementById('recurring-type');
-        if (!typeElement) return; // Exit if modal is not available
-        
-        const type = typeElement.value;
-        
-        if (type === 'after_completion') {
-          // No preview for after completion
-          return;
-        }
-        
-        const previewElement = document.getElementById(type + '-preview');
-        if (!previewElement) return;
-        
-        try {
-          let startDate, interval, preview = '';
-          
-          switch (type) {
-            case 'daily':
-              const dailyStartElement = document.getElementById('daily-start-date');
-              const dailyNumberElement = document.getElementById('daily-number');
-              if (!dailyStartElement || !dailyNumberElement) return;
-              
-              startDate = new Date(dailyStartElement.value);
-              interval = parseInt(dailyNumberElement.value) || 1;
-              preview = generateDailyPreview(startDate, interval);
-              break;
-              
-            case 'weekly':
-              const weeklyStartElement = document.getElementById('weekly-start-date');
-              const weeklyNumberElement = document.getElementById('weekly-number');
-              if (!weeklyStartElement || !weeklyNumberElement) return;
-              
-              startDate = new Date(weeklyStartElement.value);
-              interval = parseInt(weeklyNumberElement.value) || 1;
-              preview = generateWeeklyPreview(startDate, interval);
-              break;
-              
-            case 'monthly':
-              const monthlyStartElement = document.getElementById('monthly-start-date');
-              const monthlyNumberElement = document.getElementById('monthly-number');
-              if (!monthlyStartElement || !monthlyNumberElement) return;
-              
-              startDate = new Date(monthlyStartElement.value);
-              interval = parseInt(monthlyNumberElement.value) || 1;
-              preview = generateMonthlyPreview(startDate, interval);
-              break;
-              
-            case 'yearly':
-              const yearlyStartElement = document.getElementById('yearly-start-date');
-              const yearlyNumberElement = document.getElementById('yearly-number');
-              if (!yearlyStartElement || !yearlyNumberElement) return;
-              
-              startDate = new Date(yearlyStartElement.value);
-              interval = parseInt(yearlyNumberElement.value) || 1;
-              preview = generateYearlyPreview(startDate, interval);
-              break;
-          }
-          
-          previewElement.textContent = preview;
-        } catch (e) {
-          // Handle invalid dates gracefully
-          previewElement.textContent = '';
-        }
-      }
-      
-      function generateDailyPreview(startDate, interval) {
-        const dates = [];
-        for (let i = 1; i <= 4; i++) {
-          const nextDate = new Date(startDate);
-          nextDate.setDate(startDate.getDate() + (interval * i));
-          dates.push(formatPreviewDate(nextDate));
-        }
-        return ', ' + dates.join(', ') + '...';
-      }
-      
-      function generateWeeklyPreview(startDate, interval) {
-        const dates = [];
-        for (let i = 1; i <= 4; i++) {
-          const nextDate = new Date(startDate);
-          nextDate.setDate(startDate.getDate() + (7 * interval * i));
-          dates.push(formatPreviewDate(nextDate));
-        }
-        return ', ' + dates.join(', ') + '...';
-      }
-      
-      function generateMonthlyPreview(startDate, interval) {
-        const dates = [];
-        for (let i = 1; i <= 4; i++) {
-          const nextDate = new Date(startDate);
-          nextDate.setMonth(startDate.getMonth() + (interval * i));
-          dates.push(formatPreviewDate(nextDate));
-        }
-        return ', ' + dates.join(', ') + '...';
-      }
-      
-      function generateYearlyPreview(startDate, interval) {
-        const dates = [];
-        for (let i = 1; i <= 4; i++) {
-          const nextDate = new Date(startDate);
-          nextDate.setFullYear(startDate.getFullYear() + (interval * i));
-          dates.push(formatPreviewDate(nextDate));
-        }
-        return ', ' + dates.join(', ') + '...';
-      }
-      
-      function formatPreviewDate(date) {
-        return date.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' });
-      }
-      
-      function proceedToTaskForm() {
-        // Hide step 1, show step 2
-        document.getElementById('recurring-step-1').style.display = 'none';
-        document.getElementById('recurring-step-2').style.display = 'block';
-        
-        // Load the task form (simplified version without when/due dates)
-        loadRecurringTaskForm();
-      }
-      
-      function loadRecurringTaskForm() {
-        const container = document.getElementById('recurring-task-form-container');
-        const modal = document.getElementById('recurring-task-modal');
-        const isEditing = !!modal.dataset.editingId;
-        
-        // Create a simplified task form
-        container.innerHTML = `
-          <h3 style="margin: 0 0 24px; font-size: 20px; font-weight: 600; color: #1d1d1f;">Task Details</h3>
-          
-          <form id="recurring-task-form">
-            <div class="form-group" style="margin-bottom: 20px;">
-              <label class="form-label" style="display: block; font-size: 14px; font-weight: 500; color: #1d1d1f; margin-bottom: 6px;">Title</label>
-              <input type="text" name="title" class="form-input" style="width: 100%; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 16px;" placeholder="What do you want to do?" autofocus>
-            </div>
-            
-            <div class="form-group" style="margin-bottom: 20px;">
-              <label class="form-label" style="display: block; font-size: 14px; font-weight: 500; color: #1d1d1f; margin-bottom: 6px;">Notes</label>
-              <textarea name="notes" class="form-input" style="width: 100%; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; resize: vertical; min-height: 60px; font-family: inherit;" placeholder="Add any additional notes..." rows="3"></textarea>
-            </div>
-            
-            <div class="form-group" style="margin-bottom: 20px;">
-              <label class="form-label" style="display: block; font-size: 14px; font-weight: 500; color: #1d1d1f; margin-bottom: 6px;">Area</label>
-              <select name="area_id" class="form-input" style="width: 100%; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 16px;">
-                <option value="">Choose an area...</option>
-                ${getAreaOptions()}
-              </select>
-              <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
-                Which area of your life does this belong to?
-              </small>
-            </div>
-            
-            <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 32px;">
-              <button type="button" onclick="backToRecurringOptions()" class="btn btn-secondary">Back</button>
-              <button type="button" onclick="createRecurringTask()" class="btn btn-primary">${isEditing ? 'Update' : 'Create'} Repeating To-Do</button>
-            </div>
-          </form>
+        // Create notification element
+        const notification = document.createElement('div');
+        notification.className = 'notification';
+        notification.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          padding: 16px 20px;
+          border-radius: 8px;
+          color: white;
+          font-weight: 500;
+          font-size: 14px;
+          z-index: 10000;
+          max-width: 400px;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+          transform: translateX(100%);
+          transition: transform 0.3s ease;
+          ${type === 'success' ? 'background-color: #34c759;' : 'background-color: #ff3b30;'}
         `;
+        notification.textContent = message;
         
-        // If editing, populate the form with stored data
-        if (isEditing) {
+        // Add to page
+        document.body.appendChild(notification);
+        
+        // Animate in
+        setTimeout(() => {
+          notification.style.transform = 'translateX(0)';
+        }, 10);
+        
+        // Auto remove after 4 seconds
+        setTimeout(() => {
+          notification.style.transform = 'translateX(100%)';
           setTimeout(() => {
-            const titleInput = container.querySelector('input[name="title"]');
-            const notesTextarea = container.querySelector('textarea[name="notes"]');
-            const areaSelect = container.querySelector('select[name="area_id"]');
-            
-            if (titleInput && modal.dataset.taskTitle) {
-              titleInput.value = modal.dataset.taskTitle;
+            if (notification.parentNode) {
+              notification.remove();
             }
-            if (notesTextarea && modal.dataset.taskNotes) {
-              notesTextarea.value = modal.dataset.taskNotes;
-            }
-            if (areaSelect && modal.dataset.taskAreaId) {
-              areaSelect.value = modal.dataset.taskAreaId;
-            }
-          }, 10);
-        }
+          }, 300);
+        }, 4000);
       }
       
-      function getAreaOptions() {
-        if (window.areasData && window.areasData.length > 0) {
-          return window.areasData.map(area => 
-            `<option value="${area.id}">${area.name}</option>`
-          ).join('');
-        }
-        return '';
-      }
-      
-      function backToRecurringOptions() {
-        document.getElementById('recurring-step-1').style.display = 'block';
-        document.getElementById('recurring-step-2').style.display = 'none';
-      }
-      
-      function createRecurringTask() {
-        // Collect all the form data and submit
-        const recurringData = collectRecurringData();
-        const taskData = collectTaskData();
-        
-        // Submit to server
-        submitRecurringTask(recurringData, taskData);
-      }
-      
-      function collectRecurringData() {
-        const type = document.getElementById('recurring-type').value;
-        const data = { type: type };
-        
-        switch (type) {
-          case 'after_completion':
-            data.interval = parseInt(document.getElementById('after-completion-number').value);
-            data.unit = document.getElementById('after-completion-unit').value;
-            break;
-            
-          case 'daily':
-            data.interval = parseInt(document.getElementById('daily-number').value);
-            data.start_date = document.getElementById('daily-start-date').value;
-            data.ends_type = document.getElementById('daily-ends-type').value;
-            if (data.ends_type === 'date') {
-              data.end_date = document.getElementById('daily-end-date').value;
-            } else if (data.ends_type === 'after') {
-              data.after_count = parseInt(document.getElementById('daily-after-count').value);
-            }
-            break;
-            
-          case 'weekly':
-            data.interval = parseInt(document.getElementById('weekly-number').value);
-            data.day_of_week = parseInt(document.getElementById('weekly-day-of-week').value);
-            data.day_of_week = parseInt(document.getElementById('weekly-day').value);
-            data.start_date = document.getElementById('weekly-start-date').value;
-            data.ends_type = document.getElementById('weekly-ends-type').value;
-            if (data.ends_type === 'date' && data.end_date) {
-              data.end_date = document.getElementById('weekly-end-date').value;
-            } else if (data.ends_type === 'after') {
-              data.after_count = parseInt(document.getElementById('weekly-after-count').value);
-            }
-            break;
-            
-          case 'monthly':
-            data.interval = parseInt(document.getElementById('monthly-number').value);
-            data.day_type = document.getElementById('monthly-day-type').value;
-            data.day_of_week_value = document.getElementById('monthly-day-of-week').value;
-            data.start_date = document.getElementById('monthly-start-date').value;
-            data.ends_type = document.getElementById('monthly-ends-type').value;
-            if (data.ends_type === 'date' && data.end_date) {
-              data.end_date = document.getElementById('monthly-end-date').value;
-            } else if (data.ends_type === 'after') {
-              data.after_count = parseInt(document.getElementById('monthly-after-count').value);
-            }
-            break;
-            
-          case 'yearly':
-            data.interval = parseInt(document.getElementById('yearly-number').value);
-            data.day_type = document.getElementById('yearly-day-type').value;
-            data.day_of_week_value = document.getElementById('yearly-day-of-week').value;
-            data.month = parseInt(document.getElementById('yearly-month').value);
-            data.start_date = document.getElementById('yearly-start-date').value;
-            data.ends_type = document.getElementById('yearly-ends-type').value;
-            if (data.ends_type === 'date' && data.end_date) {
-              data.end_date = document.getElementById('yearly-end-date').value;
-            } else if (data.ends_type === 'after') {
-              data.after_count = parseInt(document.getElementById('yearly-after-count').value);
-            }
-            break;
-        }
-        
-        return data;
-      }
-      
-      function collectTaskData() {
-        const form = document.getElementById('recurring-task-form');
-        return {
-          title: form.querySelector('[name="title"]').value,
-          notes: form.querySelector('[name="notes"]').value,
-          area_id: form.querySelector('[name="area_id"]').value || null
-        };
-      }
-      
-      function submitRecurringTask(recurringData, taskData) {
-        // Check if we're editing an existing recurring task
-        const modal = document.getElementById('recurring-task-modal');
-        const editingId = modal.dataset.editingId;
-        const isEditing = !!editingId;
-        
-        // Prepare the data for submission
-        const formData = {
-          recurring_task: {
-            title: taskData.title,
-            notes: taskData.notes,
-            area_id: taskData.area_id,
-            recurring_type: recurringData.type,
-            interval: recurringData.interval,
-            day_of_week: recurringData.day_of_week,
-            day_type: recurringData.day_type,
-            day_of_week_value: recurringData.day_of_week_value,
-            month: recurringData.month,
-            start_date: recurringData.start_date,
-            ends_type: recurringData.ends_type,
-            end_date: recurringData.end_date,
-            after_count: recurringData.after_count,
-            unit: recurringData.unit
-          }
-        };
-        
-        // Get CSRF token
-        const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-        
-        // Determine URL and method
-        const url = isEditing ? `/recurring_tasks/${editingId}` : '/recurring_tasks';
-        const method = isEditing ? 'PATCH' : 'POST';
-        
-        // Submit to backend
-        fetch(url, {
-          method: method,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify(formData)
-        })
-        .then(response => response.json())
-        .then(data => {
-          console.log('Response data:', data); // Debug log
-          if (data.success) {
-            // Close modal and redirect with success message
-            closeRecurringTaskModal();
-            const message = isEditing ? 'Recurring task updated successfully!' : 'Recurring task created successfully!';
-            window.location.href = `/recurring_tasks?success=${encodeURIComponent(message)}`;
-          } else {
-            // Show error messages
-            const errorMessage = data.errors ? data.errors.join(', ') : `Failed to ${isEditing ? 'update' : 'create'} recurring task`;
-            showNotification(errorMessage, 'error');
-          }
-        })
-        .catch(error => {
-          console.error(`Error ${isEditing ? 'updating' : 'creating'} recurring task:`, error);
-          showNotification(`Error ${isEditing ? 'updating' : 'creating'} recurring task. Please try again.`, 'error');
-        });
-      }
-      
-      // Initialize modal functionality when page loads
-      document.addEventListener('DOMContentLoaded', function() {
-        // Set up modal click-outside-to-close
-        document.getElementById('recurring-task-modal').addEventListener('click', function(e) {
-          if (e.target === this) {
-            closeRecurringTaskModal();
-          }
-        });
-        
-        // Check for success message in URL parameters
-        const urlParams = new URLSearchParams(window.location.search);
-        const successMessage = urlParams.get('success');
-        if (successMessage) {
-          // Show success notification
-          showNotification(successMessage, 'success');
-          
-          // Clean up URL by removing the success parameter
-          urlParams.delete('success');
-          const newUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
-          window.history.replaceState({}, document.title, newUrl);
-        }
+      // Re-initialize area reordering when page content changes
+      window.addEventListener('pageshow', function(event) {
+        setTimeout(function() {
+          initializeAreaReordering();
+        }, 50);
       });
     </script>
 

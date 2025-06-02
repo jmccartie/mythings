@@ -95,10 +95,20 @@ class TasksController < ApplicationController
 
   def update
     if @task.update(task_params)
-      redirect_path = determine_redirect_path(@task)
-      redirect_to redirect_path, notice: 'Task was successfully updated.'
+      respond_to do |format|
+        format.html do
+          redirect_path = determine_redirect_path(@task)
+          redirect_to redirect_path, notice: 'Task was successfully updated.'
+        end
+        format.json { render json: { status: 'success', task: @task }, status: :ok }
+      end
     else
-      redirect_back(fallback_location: root_path, alert: 'Unable to update task. Please check your input.')
+      respond_to do |format|
+        format.html do
+          redirect_back(fallback_location: root_path, alert: 'Unable to update task. Please check your input.')
+        end
+        format.json { render json: { status: 'error', errors: @task.errors }, status: :unprocessable_entity }
+      end
     end
   end
 
@@ -196,7 +206,8 @@ class TasksController < ApplicationController
     end
     
     # Get areas in position order and add their task groups
-    current_user.areas.ordered.each do |area|
+    # Use @areas from load_sidebar_data to avoid duplicate query
+    @areas.each do |area|
       if grouped_with_areas[area.name].present?
         sorted_groups[area.name] = grouped_with_areas[area.name]
       end

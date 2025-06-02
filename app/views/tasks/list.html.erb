@@ -6,10 +6,10 @@
           <span style="color: <%= @area.color %>; font-size: 24px;">●</span>
           <h1 class="content-title"><%= @list_name %></h1>
         </div>
-        <p class="content-subtitle"><%= pluralize(@task_groups ? @task_groups.values.flatten.count : @tasks.count, 'task') %></p>
+        <p class="content-subtitle"><%= pluralize(@task_groups ? @task_groups.values.flatten.count : (@tasks&.count || 0), 'task') %></p>
       <% else %>
         <h1 class="content-title"><%= @list_name %></h1>
-        <% task_count = @task_groups ? @task_groups.values.flatten.count : @tasks.count %>
+        <% task_count = @task_groups ? @task_groups.values.flatten.count : (@tasks&.count || 0) %>
         <% if @list_name == "Today" %>
           <p class="content-subtitle"><%= Date.current.strftime("%A, %B %d") %> • <%= pluralize(task_count, 'task') %></p>
         <% elsif @list_name == "Upcoming" %>
@@ -25,12 +25,13 @@
         <% end %>
       <% end %>
     </div>
-    <% if @list_name == "Trash" && @tasks.any? %>
+    <% if @list_name == "Trash" && (@tasks&.any? || (@task_groups && @task_groups.values.flatten.any?)) %>
+      <% trash_count = @tasks&.count || @task_groups&.values&.flatten&.count || 0 %>
       <%= button_to "Empty Trash", empty_trash_path, 
           method: :delete,
           class: "btn btn-danger", 
           style: "padding: 8px 16px; background-color: #ff3b30; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer;",
-          data: { confirm: "Are you sure? This will permanently delete all #{@tasks.count} task#{'s' if @tasks.count != 1} in trash. This cannot be undone." } %>
+          data: { confirm: "Are you sure? This will permanently delete all #{trash_count} task#{'s' if trash_count != 1} in trash. This cannot be undone." } %>
     <% elsif @list_name != "Completed" && @list_name != "Trash" %>
       <div style="display: flex; gap: 12px;">
         <% if defined?(@area) && @area %>
@@ -53,589 +54,67 @@
   </div>
 </div>
 
-<div class="task-list">
-  <% if @list_name == "Trash" %>
-    <!-- Trash view - no grouping -->
-    <% if @tasks.any? %>
-      <% @tasks.each_with_index do |task, index| %>
-        <div class="task-item <%= 'completed' if task.completed? %> <%= 'trashed' if task.trashed? %>" 
-             data-task-id="<%= task.id %>" 
-             data-position="<%= index %>"
-             draggable="false">
-          
-          <div class="task-checkbox trashed">🗑️</div>
-          
-          <!-- Regular task display -->
-          <div class="task-content" style="cursor: default; flex: 1;">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-              <div style="flex: 1; min-width: 0;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <h3 class="task-title"><%= task.title %></h3>
-                  <% if task.notes.present? %>
-                    <span style="color: #86868b; font-size: 12px;">📄</span>
-                  <% end %>
-                  <% if task.checklist_items.any? %>
-                    <span style="color: #86868b; font-size: 12px;">☑️</span>
-                  <% end %>
-                </div>
-                <div class="task-meta">
-                  <% if task.area %>
-                    <span class="task-area" style="display: flex; align-items: center; gap: 4px;">
-                      <span style="color: <%= task.area.color %>; font-size: 8px;">●</span>
-                      <%= task.area.name %>
-                    </span>
-                  <% end %>
-                  <% if task.trashed_at %>
-                    <span class="task-date">
-                      Deleted <%= task.trashed_at.strftime('%b %d') %>
-                    </span>
-                  <% end %>
-                </div>
-              </div>
-            </div>
-          </div>
-          
-          <div class="task-actions" style="margin-left: auto; opacity: 1; transition: opacity 0.2s ease; display: flex; gap: 8px;">
-            <%= button_to restore_task_path(task), 
-                method: :patch,
-                class: "task-action-btn", 
-                style: "padding: 6px 12px; font-size: 12px; color: #34c759; text-decoration: none; border-radius: 4px; background-color: rgba(52, 199, 89, 0.1); font-weight: 500; border: none; cursor: pointer;",
-                title: "Restore task" do %>
-              ↶ Restore
-            <% end %>
-          </div>
-        </div>
-      <% end %>
-    <% else %>
-      <div class="empty-state">
-        <div class="empty-state-icon">🗑️</div>
-        <h2 class="empty-state-title">Trash is empty</h2>
-        <p class="empty-state-subtitle">Deleted tasks will appear here.</p>
-      </div>
-    <% end %>
-  <% else %>
-    <!-- Other views - grouped by area -->
-    <% if @task_groups.any? && @task_groups.values.flatten.any? %>
-      <!-- Add invisible drop zone at the top for removing from areas -->
-      <% if @task_groups.keys.any?(&:present?) %>
-        <div id="remove-area-drop-zone" style="height: 20px; margin-bottom: 8px; opacity: 0; transition: all 0.3s ease;"></div>
-      <% end %>
-      
-      <% @task_groups.each do |area_name, tasks| %>
-        <% if tasks.any? %>
-          <!-- Area group header (only for tasks with areas) -->
-          <% if area_name %>
-            <% area = current_user.areas.find_by(name: area_name) %>
-            <div class="area-group-header" data-area-id="<%= area&.id %>" style="padding: 16px 40px 8px; border-bottom: 1px solid #f5f5f7; background-color: #fafafa; position: sticky; top: 0; z-index: 5;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <% if area %>
-                  <span style="color: <%= area.color %>; font-size: 14px;">●</span>
-                  <h3 style="font-size: 14px; font-weight: 600; color: #1d1d1f; margin: 0;"><%= area_name %></h3>
-                <% else %>
-                  <span style="color: #86868b; font-size: 14px;">●</span>
-                  <h3 style="font-size: 14px; font-weight: 600; color: #1d1d1f; margin: 0;"><%= area_name %></h3>
-                <% end %>
-                <span style="color: #86868b; font-size: 12px; margin-left: 8px;"><%= pluralize(tasks.count, 'task') %></span>
-              </div>
-            </div>
-          <% end %>
-          
-          <!-- Tasks in this area (or tasks without areas) -->
-          <% tasks.each_with_index do |task, index| %>
-            <div class="task-item <%= 'completed' if task.completed? %> <%= 'trashed' if task.trashed? %>" 
-                 data-task-id="<%= task.id %>" 
-                 data-position="<%= index %>"
-                 draggable="<%= @list_name != 'Completed' ? 'true' : 'false' %>"
-                 style="<%= 'cursor: grab;' if @list_name != 'Completed' %>">
-              
-              <!-- Drag handle -->
-              <% unless @list_name == 'Completed' %>
-                <div class="drag-handle" style="margin-right: 8px; color: #d1d1d6; cursor: grab; user-select: none;">
-                  ⋮⋮
-                </div>
-              <% end %>
-              
-              <%= form_with model: task, url: task.completed? ? incomplete_task_path(task) : complete_task_path(task), method: :patch, local: true, class: "task-checkbox-form" do |form| %>
-                <div class="task-checkbox <%= 'completed' if task.completed? %>" onclick="this.closest('form').submit()"></div>
-              <% end %>
-              
-              <!-- Regular task display -->
-              <div class="task-content" onclick="toggleTaskEdit(<%= task.id %>)" style="cursor: pointer; flex: 1;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                  <div style="flex: 1; min-width: 0;">
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                      <h3 class="task-title"><%= task.title %></h3>
-                      <% if task.notes.present? %>
-                        <span style="color: #86868b; font-size: 12px;">📄</span>
-                      <% end %>
-                      <% if task.checklist_items.any? %>
-                        <span style="color: #86868b; font-size: 12px;">☑️</span>
-                      <% end %>
-                    </div>
-                    <div class="task-meta">
-                      <% if task.when_date && @list_name != "Today" %>
-                        <span class="task-date <%= 'today' if task.when_date == Date.current %> <%= 'upcoming' if task.when_date > Date.current %>">
-                          <%= task.when_date == Date.current ? 'Today' : task.when_date.strftime('%b %d') %>
-                        </span>
-                      <% end %>
-                      <% if @list_name == "Completed" && task.completed_at %>
-                        <span class="task-date">
-                          Completed <%= task.completed_at.strftime('%b %d') %>
-                        </span>
-                      <% end %>
-                    </div>
-                  </div>
-                  
-                  <!-- Due date flag - floated to the right -->
-                  <% if task.due_date && @list_name != "Completed" %>
-                    <div class="due-date-flag" style="display: flex; align-items: center; gap: 4px; margin-left: 12px; flex-shrink: 0;">
-                      <span style="color: #ff3b30; font-size: 14px;">🚩</span>
-                      <span class="due-date-text <%= 'overdue' if task.overdue? %> <%= 'today' if task.days_until_due == 0 %>" 
-                            style="font-size: 12px; font-weight: 500; color: <%= task.overdue? ? '#ff3b30' : (task.days_until_due == 0 ? '#ff9500' : '#86868b') %>;">
-                        <%= task.due_date_text %>
-                      </span>
-                    </div>
-                  <% end %>
-                </div>
-              </div>
-              
-              <!-- Inline edit form (hidden by default) -->
-              <div class="task-edit-form" id="edit-form-<%= task.id %>" style="display: none; flex: 1; padding: 8px 0;">
-                <%= render 'shared/task_form_inline', task: task %>
-              </div>
-              
-              <div class="task-actions" style="margin-left: auto; opacity: 0; transition: opacity 0.2s ease; display: flex; gap: 8px;">
-                <%= link_to move_to_trash_task_path(task), 
-                    class: "task-action-btn", 
-                    style: "padding: 4px 8px; font-size: 12px; color: #ff3b30; text-decoration: none; border-radius: 4px; background-color: rgba(255, 59, 48, 0.1);",
-                    title: "Move to trash",
-                    data: { method: :delete } do %>
-                  🗑️ Trash
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-        <% end %>
-      <% end %>
-    <% else %>
-      <div class="empty-state">
-        <% case @list_name %>
-        <% when "Today" %>
-          <div class="empty-state-icon">☀️</div>
-          <h2 class="empty-state-title">No tasks for today</h2>
-          <p class="empty-state-subtitle">Enjoy your day! Check upcoming tasks or add something new.</p>
-        <% when "Upcoming" %>
-          <div class="empty-state-icon">📅</div>
-          <h2 class="empty-state-title">No upcoming tasks</h2>
-          <p class="empty-state-subtitle">Schedule some tasks for the future to stay organized.</p>
-        <% when "Anytime" %>
-          <div class="empty-state-icon">📝</div>
-          <h2 class="empty-state-title">No anytime tasks</h2>
-          <p class="empty-state-subtitle">Add tasks that don't have a specific deadline.</p>
-        <% when "Someday" %>
-          <div class="empty-state-icon">🌙</div>
-          <h2 class="empty-state-title">No someday tasks</h2>
-          <p class="empty-state-subtitle">Add tasks for the distant future or dreams to pursue.</p>
-        <% when "Completed" %>
-          <div class="empty-state-icon">✅</div>
-          <h2 class="empty-state-title">No completed tasks</h2>
-          <p class="empty-state-subtitle">Complete some tasks to see them here.</p>
-        <% else %>
-          <!-- Area-specific empty state -->
-          <div class="empty-state-icon">📝</div>
-          <h2 class="empty-state-title">No tasks in this area yet</h2>
-          <p class="empty-state-subtitle">Create your first task to get started organizing this area.</p>
-        <% end %>
-        
-        <% unless @list_name == "Completed" %>
-          <% if defined?(@area) && @area %>
-            <%= link_to new_area_task_path(@area), class: "btn btn-primary", style: "margin-top: 16px;" do %>
-              <span style="margin-right: 8px;">+</span>
-              Add Your First Task
-            <% end %>
-          <% else %>
-            <%= link_to new_task_path, class: "btn btn-primary", style: "margin-top: 16px;" do %>
-              <span style="margin-right: 8px;">+</span>
-              Add Your First Task
-            <% end %>
-          <% end %>
-        <% end %>
-      </div>
-    <% end %>
-  <% end %>
-</div>
-
-<script>
-function initializeTaskFunctionality() {
-  // Task edit functionality
-  window.toggleTaskEdit = function(taskId) {
-    // Hide all other edit forms
-    document.querySelectorAll('.task-edit-form').forEach(form => {
-      if (form.id !== `edit-form-${taskId}`) {
-        form.style.display = 'none';
-        form.parentElement.querySelector('.task-content').style.display = 'block';
-      }
-    });
-    
-    // Toggle the clicked task's edit form
-    const taskContent = document.querySelector(`[data-task-id="${taskId}"] .task-content`);
-    const editForm = document.getElementById(`edit-form-${taskId}`);
-    
-    if (editForm.style.display === 'none') {
-      taskContent.style.display = 'none';
-      editForm.style.display = 'block';
-      
-      // Focus on the title input
-      const titleInput = editForm.querySelector('input[name="task[title]"]');
-      if (titleInput) {
-        titleInput.focus();
-        titleInput.select();
-      }
-      
-      // Date pickers are now handled by React components automatically
-      // Re-initialize React components for the newly shown form
-      if (window.reinitializeReactComponents) {
-        setTimeout(window.reinitializeReactComponents, 10);
-      }
-    } else {
-      taskContent.style.display = 'block';
-      editForm.style.display = 'none';
-    }
-  };
-
-  window.cancelTaskEdit = function(taskId) {
-    const taskContent = document.querySelector(`[data-task-id="${taskId}"] .task-content`);
-    const editForm = document.getElementById(`edit-form-${taskId}`);
-    
-    taskContent.style.display = 'block';
-    editForm.style.display = 'none';
-  };
-
-  window.deleteTask = function(taskId) {
-    const deleteForm = document.getElementById(`delete-form-${taskId}`);
-    if (deleteForm) {
-      deleteForm.submit();
-    }
-  };
-
-  // Close edit forms when clicking outside
-  document.addEventListener('click', function(e) {
-    if (!e.target.closest('.task-item')) {
-      document.querySelectorAll('.task-edit-form').forEach(form => {
-        form.style.display = 'none';
-        form.parentElement.querySelector('.task-content').style.display = 'block';
-      });
-    }
-  });
-
-  // Prevent checkbox clicks from triggering edit mode
-  document.querySelectorAll('.task-checkbox-form').forEach(form => {
-    form.addEventListener('click', function(e) {
-      e.stopPropagation();
-    });
-  });
-}
-
-// Drag and Drop functionality
-function initializeDragAndDrop() {
-  // Only initialize if we haven't already done so for this page
-  if (document.querySelector('.task-list')?.dataset.dragInitialized === 'true') {
-    return;
-  }
+<%
+  # Prepare task groups with proper serialization
+  serialized_task_groups = {}
+  task_groups_data = @task_groups || (@tasks ? { nil => @tasks } : {})
   
-  // Mark as initialized
-  const taskList = document.querySelector('.task-list');
-  if (taskList) {
-    taskList.dataset.dragInitialized = 'true';
-  }
-
-  // Declare variables in function scope to avoid conflicts
-  let draggedElement = null;
-  let draggedIndex = null;
-  let draggedTaskId = null;
-  let draggedFromArea = null;
-
-  document.querySelectorAll('.task-item[draggable="true"]').forEach(item => {
-    item.addEventListener('dragstart', function(e) {
-      draggedElement = this;
-      draggedIndex = parseInt(this.dataset.position);
-      draggedTaskId = this.dataset.taskId;
-      
-      // Check if task is currently in an area by looking backwards for the most recent area header
-      draggedFromArea = null;
-      let currentElement = this.previousElementSibling;
-      while (currentElement) {
-        if (currentElement.classList.contains('area-group-header')) {
-          const areaNameElement = currentElement.querySelector('h3');
-          draggedFromArea = areaNameElement ? areaNameElement.textContent.trim() : null;
-          break;
-        }
-        // Continue looking backwards through all siblings (including other tasks)
-        currentElement = currentElement.previousElementSibling;
+  task_groups_data.each do |area_name, tasks|
+    # Convert nil area_name to a string to avoid JSON issues
+    key = area_name.nil? ? "null" : area_name.to_s
+    
+    serialized_tasks = tasks.map do |task|
+      {
+        id: task.id,
+        title: task.title || "",
+        notes: task.notes || "",
+        when_date: task.when_date&.strftime('%Y-%m-%d'),
+        due_date: task.due_date&.strftime('%Y-%m-%d'),
+        area_id: task.area_id,
+        completed: task.completed?,
+        completed_at: task.completed_at&.strftime('%Y-%m-%d'),
+        trashed: task.trashed?,
+        trashed_at: task.trashed_at&.strftime('%Y-%m-%d'),
+        position: task.position,
+        area: task.area ? {
+          id: task.area.id,
+          name: task.area.name,
+          color: task.area.color
+        } : nil,
+        checklist_items: task.checklist_items.map do |item|
+          {
+            id: item.id,
+            content: item.content || "",
+            completed: item.completed,
+            position: item.position
+          }
+        end
       }
-      
-      this.style.opacity = '0.5';
-      e.dataTransfer.effectAllowed = 'move';
-    });
+    end
+    serialized_task_groups[key] = serialized_tasks
+  end
+%>
 
-    item.addEventListener('dragend', function(e) {
-      this.style.opacity = '';
-      draggedElement = null;
-      draggedIndex = null;
-      draggedTaskId = null;
-      draggedFromArea = null;
-      
-      // Remove all drop indicators and reset drop zone
-      document.querySelectorAll('.drop-indicator').forEach(indicator => {
-        indicator.remove();
-      });
-      
-      const dropZone = document.getElementById('remove-area-drop-zone');
-      if (dropZone) {
-        dropZone.style.opacity = '0';
-        dropZone.style.height = '20px';
-        dropZone.innerHTML = '';
-        dropZone.style.background = '';
-        dropZone.style.border = '';
-      }
-    });
-
-    item.addEventListener('dragover', function(e) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      
-      if (this === draggedElement) return;
-      
-      // Remove existing drop indicators
-      document.querySelectorAll('.drop-indicator').forEach(indicator => {
-        indicator.remove();
-      });
-      
-      // Add drop indicator
-      const rect = this.getBoundingClientRect();
-      const midpoint = rect.top + rect.height / 2;
-      const dropIndicator = document.createElement('div');
-      dropIndicator.className = 'drop-indicator';
-      dropIndicator.style.cssText = 'height: 2px; background-color: #007aff; margin: 2px 0; border-radius: 1px;';
-      
-      if (e.clientY < midpoint) {
-        this.parentNode.insertBefore(dropIndicator, this);
-      } else {
-        this.parentNode.insertBefore(dropIndicator, this.nextSibling);
-      }
-    });
-
-    item.addEventListener('drop', function(e) {
-      e.preventDefault();
-      
-      if (this === draggedElement) return;
-      
-      const rect = this.getBoundingClientRect();
-      const midpoint = rect.top + rect.height / 2;
-      const taskList = this.parentNode;
-      
-      // Check if we're dropping into a different area
-      const targetAreaHeader = findPreviousAreaHeader(this);
-      const sourceAreaName = draggedFromArea;
-      const targetAreaName = targetAreaHeader ? targetAreaHeader.querySelector('h3').textContent.trim() : null;
-      
-      // If dropping into a different area, update the area assignment
-      if (sourceAreaName !== targetAreaName) {
-        const targetAreaId = targetAreaHeader ? targetAreaHeader.dataset.areaId : null;
-        updateTaskArea(draggedTaskId, targetAreaId);
-        return;
-      }
-      
-      if (e.clientY < midpoint) {
-        taskList.insertBefore(draggedElement, this);
-      } else {
-        taskList.insertBefore(draggedElement, this.nextSibling);
-      }
-      
-      // Update all positions and send bulk update
-      updateAllTaskPositions(taskList);
-      
-      // Remove drop indicators
-      document.querySelectorAll('.drop-indicator').forEach(indicator => {
-        indicator.remove();
-      });
-    });
-  });
-
-  // Handle the dedicated remove-area drop zone
-  const removeAreaDropZone = document.getElementById('remove-area-drop-zone');
-  if (removeAreaDropZone) {
-    removeAreaDropZone.addEventListener('dragover', function(e) {
-      e.preventDefault();
-      
-      // Only show drop zone if dragging a task from an area
-      if (draggedFromArea) {
-        this.style.opacity = '1';
-        this.style.height = '60px';
-        this.style.background = 'linear-gradient(135deg, rgba(255, 149, 0, 0.1), rgba(255, 149, 0, 0.2))';
-        this.style.border = '2px dashed #ff9500';
-        this.style.borderRadius = '8px';
-        this.style.display = 'flex';
-        this.style.alignItems = 'center';
-        this.style.justifyContent = 'center';
-        this.style.fontSize = '14px';
-        this.style.color = '#ff9500';
-        this.style.fontWeight = '600';
-        this.style.animation = 'pulse-orange 1.5s infinite';
-        this.innerHTML = '📤 Drop here to remove from area';
-      }
-    });
-
-    removeAreaDropZone.addEventListener('dragleave', function(e) {
-      // Only hide if we're not moving to a child element
-      if (!this.contains(e.relatedTarget)) {
-        this.style.opacity = '0';
-        this.style.height = '20px';
-        this.innerHTML = '';
-        this.style.background = '';
-        this.style.border = '';
-        this.style.animation = '';
-      }
-    });
-
-    removeAreaDropZone.addEventListener('drop', function(e) {
-      e.preventDefault();
-      
-      if (draggedTaskId && draggedFromArea) {
-        removeTaskFromArea(draggedTaskId);
-      }
-      
-      // Reset drop zone
-      this.style.opacity = '0';
-      this.style.height = '20px';
-      this.innerHTML = '';
-      this.style.background = '';
-      this.style.border = '';
-      this.style.animation = '';
-    });
-  }
-}
-
-// Helper function to find the previous area header for a given element
-function findPreviousAreaHeader(element) {
-  let currentElement = element.previousElementSibling;
-  while (currentElement) {
-    if (currentElement.classList.contains('area-group-header')) {
-      return currentElement;
-    }
-    currentElement = currentElement.previousElementSibling;
-  }
-  return null;
-}
-
-// Function to update task area assignment
-function updateTaskArea(taskId, areaId) {
-  fetch(`/tasks/${taskId}/update_area`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
-    },
-    body: JSON.stringify({
-      area_id: areaId
-    })
-  }).then(response => {
-    if (response.ok) {
-      // Reload the page to show the updated task grouping
-      window.location.reload();
-    } else {
-      throw new Error('Network response was not ok');
-    }
-  }).catch(error => {
-    console.error('Error updating task area:', error);
-    // Reload on error to reset the UI
-    window.location.reload();
-  });
-}
-
-// Use Turbo events for proper page navigation handling
-document.addEventListener('turbo:load', function() {
-  initializeTaskFunctionality();
-  initializeDragAndDrop();
-  // Re-initialize task-to-area drag and drop from layout
-  if (typeof initializeTaskToAreaDragDrop === 'function') {
-    initializeTaskToAreaDragDrop();
-  }
-});
-
-// Fallback for non-Turbo navigation
-document.addEventListener('DOMContentLoaded', function() {
-  initializeTaskFunctionality();
-  initializeDragAndDrop();
-  // Re-initialize task-to-area drag and drop from layout
-  if (typeof initializeTaskToAreaDragDrop === 'function') {
-    initializeTaskToAreaDragDrop();
-  }
-});
-
-// Initialize immediately if DOM is already ready
-if (document.readyState !== 'loading') {
-  initializeTaskFunctionality();
-  initializeDragAndDrop();
-  // Re-initialize task-to-area drag and drop from layout
-  if (typeof initializeTaskToAreaDragDrop === 'function') {
-    initializeTaskToAreaDragDrop();
-  }
-}
-
-function updateAllTaskPositions(taskList) {
-  const taskItems = Array.from(taskList.querySelectorAll('.task-item[draggable="true"]'));
-  const positions = taskItems.map((item, index) => ({
-    id: item.dataset.taskId,
-    position: index
-  }));
-  
-  fetch('/tasks/update_positions', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
-    },
-    body: JSON.stringify({
-      positions: positions
-    })
-  }).then(response => {
-    if (!response.ok) {
-      throw new Error('Network response was not ok');
-    }
-  }).catch(error => {
-    console.error('Error updating task positions:', error);
-    // Optionally reload the page on error
-    // location.reload();
-  });
-}
-
-function removeTaskFromArea(taskId) {
-  fetch(`/tasks/${taskId}/update_area`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
-    },
-    body: JSON.stringify({
-      area_id: null
-    })
-  }).then(response => {
-    if (response.ok) {
-      // Reload the page to show the updated task grouping
-      window.location.reload();
-    } else {
-      throw new Error('Network response was not ok');
-    }
-  }).catch(error => {
-    console.error('Error removing task from area:', error);
-    // Reload on error to reset the UI
-    window.location.reload();
-  });
+<!-- Task List Data -->
+<script type="application/json" id="task-list-data">
+{
+  "taskGroups": <%= serialized_task_groups.to_json.html_safe %>,
+  "listName": "<%= @list_name %>",
+  "areas": <%= @areas.to_json(only: [:id, :name, :color]).html_safe %>,
+  "currentArea": <%= defined?(@area) && @area ? @area.to_json(only: [:id, :name, :color]).html_safe : 'null' %>
 }
 </script>
 
+<!-- React Task List Container -->
+<div class="task-list-react">
+  <!-- Fallback content while React loads -->
+  <div style="text-align: center; padding: 40px; color: #86868b;">
+    Loading tasks...
+  </div>
+</div>
+
 <style>
+/* Task List Styles */
 .task-item:hover .task-actions {
   opacity: 1;
 }

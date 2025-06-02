@@ -21,6 +21,10 @@ class ChecklistItem < ApplicationRecord
   private
   
   def set_position
-    self.position ||= (task.checklist_items.maximum(:position) || 0) + 1
+    # Only set position if it's not already set (nil or blank)
+    # This prevents overriding positions set through nested attributes
+    if position.blank?
+      self.position = (task.checklist_items.maximum(:position) || 0) + 1
+    end
   end
 end

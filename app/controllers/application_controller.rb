@@ -29,7 +29,12 @@ class ApplicationController < ActionController::Base
     return unless user_signed_in?
     return if request.format.json? # Skip for JSON/API requests
     
-    @areas = current_user.areas.includes(:tasks).ordered
+    # Load areas with preloaded active task counts to avoid N+1 queries
+    @areas = current_user.areas
+      .includes(:tasks)
+      .select('areas.*, (SELECT COUNT(*) FROM tasks WHERE tasks.area_id = areas.id AND tasks.trashed_at IS NULL AND tasks.completed_at IS NULL) as active_tasks_count')
+      .ordered
+    
     @today_count = current_user.tasks.active.today.count
     @upcoming_count = current_user.tasks.active.upcoming.count
     @anytime_count = current_user.tasks.active.anytime.count
