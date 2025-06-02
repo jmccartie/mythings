@@ -2,12 +2,11 @@
   "name": "app",
   "private": true,
   "scripts": {
-    "build": "esbuild app/javascript/react_app.js --bundle --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets --jsx=automatic --jsx-import-source=react --loader:.js=jsx"
-  },
-  "devDependencies": {
-    "esbuild": "^0.24.0"
+    "build": "esbuild app/javascript/react_app.js --bundle --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets --jsx=automatic --jsx-import-source=react --loader:.js=jsx",
+    "postinstall": "npm run build"
   },
   "dependencies": {
+    "esbuild": "^0.24.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   }
