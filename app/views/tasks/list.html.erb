@@ -292,12 +292,10 @@ function initializeTaskFunctionality() {
         titleInput.select();
       }
       
-      // Reinitialize date pickers for this form
-      if (window.WhenDatePicker) {
-        const datePickers = editForm.querySelectorAll('.when-date-picker-container');
-        datePickers.forEach(picker => {
-          window.WhenDatePicker.initializePicker(picker);
-        });
+      // Date pickers are now handled by React components automatically
+      // Re-initialize React components for the newly shown form
+      if (window.reinitializeReactComponents) {
+        setTimeout(window.reinitializeReactComponents, 10);
       }
     } else {
       taskContent.style.display = 'block';

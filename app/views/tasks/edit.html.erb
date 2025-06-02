@@ -9,14 +9,3 @@
       submit_text: "Update Task", 
       cancel_path: request.referer || today_path %>
 </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Initialize when date picker for edit task form
-  if (window.WhenDatePicker) {
-    setTimeout(function() {
-      window.WhenDatePicker.init();
-    }, 100);
-  }
-});
-</script>

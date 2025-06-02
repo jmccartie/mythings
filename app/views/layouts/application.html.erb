@@ -25,6 +25,7 @@
     <%# Includes all stylesheet files in app/assets/stylesheets %>
     <%= stylesheet_link_tag :app %>
     <%= javascript_importmap_tags %>
+    <%= javascript_include_tag "react_app", "data-turbo-track": "reload", type: "module" %>
   </head>
 
   <body>
@@ -39,13 +40,7 @@
         <!-- Quick Add Task -->
         <% if user_signed_in? %>
           <div class="quick-add-section" style="padding: 16px 24px; border-bottom: 1px solid #e5e5e7;">
-            <%= form_with model: current_user.tasks.build, url: tasks_path, class: "quick-add-form", local: true do |form| %>
-              <%= form.text_field :title, 
-                  placeholder: "Quick add task...", 
-                  class: "quick-add-input",
-                  style: "width: 100%; padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 6px; font-size: 14px; background-color: #f9f9fb;" %>
-              <%= form.submit "Add", class: "quick-add-btn", style: "display: none;" %>
-            <% end %>
+            <div data-react-component="QuickAddForm"></div>
           </div>
         <% end %>
         
@@ -209,114 +204,8 @@
     </div>
 
     <script>
-      // Quick add form functionality
+      // Button hover effects
       document.addEventListener('DOMContentLoaded', function() {
-        const quickAddInput = document.querySelector('.quick-add-input');
-        const quickAddForm = document.querySelector('.quick-add-form');
-        
-        if (quickAddInput && quickAddForm) {
-          // Prevent default form submission and handle with fetch
-          quickAddForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const title = quickAddInput.value.trim();
-            if (!title) return;
-            
-            // Get CSRF token
-            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-            
-            // Create form data
-            const formData = new FormData();
-            formData.append('task[title]', title);
-            
-            // Submit via fetch
-            fetch('/tasks', {
-              method: 'POST',
-              headers: {
-                'X-CSRF-Token': csrfToken,
-                'Accept': 'application/json'
-              },
-              body: formData
-            })
-            .then(response => {
-              if (response.ok) {
-                return response.json();
-              } else {
-                throw new Error('Network response was not ok');
-              }
-            })
-            .then(data => {
-              // Success - clear input and redirect to Anytime view
-              quickAddInput.value = '';
-              
-              // Check if we're already on the Anytime view
-              const currentPath = window.location.pathname;
-              const isAnytimeView = currentPath === '/anytime';
-              
-              if (isAnytimeView) {
-                // Already on Anytime view - just refresh and maintain focus
-                const originalPlaceholder = quickAddInput.placeholder;
-                quickAddInput.placeholder = 'Task added!';
-                quickAddInput.style.borderColor = '#34c759';
-                
-                setTimeout(function() {
-                  window.location.href = '/anytime?focus_quick_add=true';
-                }, 500);
-              } else {
-                // Not on Anytime view - redirect there
-                const originalPlaceholder = quickAddInput.placeholder;
-                quickAddInput.placeholder = 'Task added! Redirecting...';
-                quickAddInput.style.borderColor = '#34c759';
-                
-                setTimeout(function() {
-                  window.location.href = '/anytime?focus_quick_add=true';
-                }, 500);
-              }
-            })
-            .catch(error => {
-              // Error feedback
-              quickAddInput.style.borderColor = '#ff3b30';
-              const originalPlaceholder = quickAddInput.placeholder;
-              quickAddInput.placeholder = 'Error adding task. Try again...';
-              
-              setTimeout(function() {
-                quickAddInput.placeholder = originalPlaceholder;
-                quickAddInput.style.borderColor = '#d1d1d6';
-              }, 3000);
-            });
-          });
-          
-          quickAddInput.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter' && this.value.trim()) {
-              e.preventDefault();
-              quickAddForm.dispatchEvent(new Event('submit'));
-            }
-          });
-          
-          quickAddInput.addEventListener('focus', function() {
-            this.style.backgroundColor = '#ffffff';
-            this.style.borderColor = '#007aff';
-          });
-          
-          quickAddInput.addEventListener('blur', function() {
-            this.style.backgroundColor = '#f9f9fb';
-            this.style.borderColor = '#d1d1d6';
-          });
-          
-          // Check if we should focus the quick add input (after redirect)
-          const urlParams = new URLSearchParams(window.location.search);
-          if (urlParams.get('focus_quick_add') === 'true') {
-            // Remove the parameter from URL
-            const newUrl = window.location.pathname;
-            window.history.replaceState({}, document.title, newUrl);
-            
-            // Focus the input after a brief delay
-            setTimeout(function() {
-              quickAddInput.focus();
-            }, 100);
-          }
-        }
-        
         // Sign out button hover effect
         const signOutBtns = document.querySelectorAll('input[value="Sign out"], a[href*="sign_out"]');
         signOutBtns.forEach(function(signOutBtn) {
@@ -342,6 +231,22 @@
             this.style.backgroundColor = 'transparent';
           });
         });
+
+        // Handle focus_quick_add parameter for React component
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('focus_quick_add') === 'true') {
+          // Remove the parameter from URL
+          const newUrl = window.location.pathname;
+          window.history.replaceState({}, document.title, newUrl);
+          
+          // Focus the React component input after a brief delay
+          setTimeout(function() {
+            const quickAddInput = document.querySelector('.quick-add-input');
+            if (quickAddInput) {
+              quickAddInput.focus();
+            }
+          }, 200);
+        }
       });
     </script>
     

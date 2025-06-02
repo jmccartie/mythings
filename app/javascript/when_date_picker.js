@@ -1,9 +1,9 @@
-// When Date Picker functionality
+// When Date Picker functionality - DISABLED (replaced by React component)
 window.WhenDatePicker = {
   init: function() {
-    document.querySelectorAll('.when-date-picker-container').forEach(container => {
-      this.initializePicker(container);
-    });
+    // Disabled - React components handle this now
+    console.log('Old WhenDatePicker.init() called but disabled - using React components instead');
+    return;
   },
 
   initializePicker: function(container) {
@@ -125,14 +125,4 @@ window.WhenDatePicker = {
   }
 };
 
-// Initialize when DOM is loaded
-document.addEventListener('DOMContentLoaded', function() {
-  WhenDatePicker.init();
-});
-
-// Re-initialize when content is dynamically added
-window.addEventListener('pageshow', function(event) {
-  setTimeout(function() {
-    WhenDatePicker.init();
-  }, 50);
-}); 
+// Old event listeners removed - React components handle initialization now 
