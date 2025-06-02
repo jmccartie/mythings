@@ -4,12 +4,14 @@ import QuickAddForm from './components/QuickAddForm';
 import WhenDatePicker from './components/WhenDatePicker';
 import TaskList from './components/TaskList';
 import Checklist from './components/Checklist';
+import UserInfo from './components/UserInfo';
 
 // Component registry
 const components = {
   QuickAddForm,
   TaskList,
-  Checklist
+  Checklist,
+  UserInfo
 };
 
 // Initialize Quick Add Form
@@ -216,10 +218,19 @@ function initializeGenericComponents() {
     if (Component) {
       // Get props from data attributes
       const props = {};
+      
+      // Handle special data attributes for specific components
       Array.from(element.attributes).forEach(attr => {
-        if (attr.name.startsWith('data-react-props-')) {
-          const propName = attr.name.replace('data-react-props-', '');
-          props[propName] = attr.value;
+        if (attr.name.startsWith('data-') && attr.name !== 'data-react-component' && attr.name !== 'data-react-initialized') {
+          const propName = attr.name.replace('data-', '').replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+          
+          // Try to parse JSON for complex data
+          try {
+            props[propName] = JSON.parse(attr.value);
+          } catch (e) {
+            // If not JSON, use as string
+            props[propName] = attr.value;
+          }
         }
       });
       

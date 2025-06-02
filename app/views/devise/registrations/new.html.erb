@@ -28,6 +28,20 @@
       </div>
 
       <div class="field">
+        <%= f.label :timezone, style: "display: block; font-weight: 500; color: #1d1d1f; margin-bottom: 8px; font-size: 14px;" %>
+        <%= f.select :timezone, 
+            options_for_select(ActiveSupport::TimeZone.all.map { |tz| [tz.to_s, tz.name] }, 'UTC'),
+            {},
+            {
+              id: 'user_timezone',
+              style: "width: 100%; padding: 12px 16px; border: 1px solid #d1d1d6; border-radius: 8px; font-size: 16px; transition: border-color 0.2s ease; box-sizing: border-box; background-color: white;"
+            } %>
+        <small style="color: #86868b; font-size: 12px; margin-top: 4px; display: block;">
+          We'll auto-detect your timezone, but you can change it here.
+        </small>
+      </div>
+
+      <div class="field">
         <%= f.label :password, style: "display: block; font-weight: 500; color: #1d1d1f; margin-bottom: 8px; font-size: 14px;" %>
         <% if @minimum_password_length %>
           <span style="font-size: 12px; color: #86868b;">(<%= @minimum_password_length %> characters minimum)</span>
@@ -58,10 +72,31 @@
   </div>
 </div>
 
+<script>
+  // Auto-detect user's timezone on page load
+  document.addEventListener('DOMContentLoaded', function() {
+    try {
+      const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const timezoneSelect = document.getElementById('user_timezone');
+      
+      if (timezoneSelect && userTimezone) {
+        // Try to find and select the user's timezone
+        const option = Array.from(timezoneSelect.options).find(opt => opt.value === userTimezone);
+        if (option) {
+          timezoneSelect.value = userTimezone;
+        }
+      }
+    } catch (error) {
+      console.log('Could not auto-detect timezone:', error);
+    }
+  });
+</script>
+
 <style>
   .auth-container input[type="email"]:focus,
   .auth-container input[type="password"]:focus,
-  .auth-container input[type="text"]:focus {
+  .auth-container input[type="text"]:focus,
+  .auth-container select:focus {
     outline: none;
     border-color: #007aff;
     box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);

@@ -225,15 +225,15 @@
         <!-- User Info at bottom of sidebar -->
         <% if user_signed_in? %>
           <div class="sidebar-footer" style="position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 24px; border-top: 1px solid #e5e5e7; background-color: #ffffff; z-index: 10;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
-              <div class="user-avatar" style="width: 32px; height: 32px; background-color: #007aff; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 14px;">
-                <%= current_user.name&.first&.upcase || "U" %>
-              </div>
-              <div>
-                <div style="font-size: 14px; font-weight: 500; color: #1d1d1f; line-height: 1.2;"><%= current_user.name || current_user.email %></div>
-                <div style="font-size: 12px; color: #86868b; line-height: 1.2;">Signed in</div>
-              </div>
-            </div>
+            <div data-react-component="UserInfo" 
+                 data-user='<%= {
+                   id: current_user.id,
+                   name: current_user.name,
+                   email: current_user.email,
+                   timezone: current_user.timezone
+                 }.to_json %>'
+                 data-timezones='<%= ActiveSupport::TimeZone.all.map(&:name).to_json %>'
+                 data-csrf-token="<%= form_authenticity_token %>"></div>
             <%= button_to "Sign out", destroy_user_session_path, 
                 method: :delete,
                 style: "display: block; width: 100%; text-align: center; padding: 8px 16px; background-color: #f5f5f7; color: #1d1d1f; text-decoration: none; border-radius: 6px; font-size: 13px; font-weight: 500; transition: background-color 0.2s ease; border: none; cursor: pointer;" %>
