@@ -56,7 +56,7 @@ RSpec.configure do |config|
   #     end
   #
   # The different available types are documented in the features, such as in
-  # https://rspec.info/features/6-0/rspec-rails
+  # https://rspec-rails.githubio/rspec-rails/docs
   config.infer_spec_type_from_file_location!
 
   # Filter lines from Rails gems in backtraces.
@@ -66,6 +66,14 @@ RSpec.configure do |config|
   
   # Include FactoryBot methods
   config.include FactoryBot::Syntax::Methods
+  
+  # Include Devise test helpers for different spec types
+  config.include Devise::Test::ControllerHelpers, type: :controller
+  config.include Devise::Test::IntegrationHelpers, type: :request
+  config.include Devise::Test::IntegrationHelpers, type: :system
+  
+  # Include time travel helpers
+  config.include ActiveSupport::Testing::TimeHelpers
   
   # Include custom request spec helpers for authentication
   config.include RequestSpecHelper, type: :request

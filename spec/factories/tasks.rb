@@ -26,8 +26,7 @@ FactoryBot.define do
     end
     
     trait :someday do
-      when_date { nil }
-      due_date { nil }
+      when_date { 2.months.from_now.to_date }
     end
     
     trait :overdue do
