@@ -2,23 +2,55 @@ Rails.application.routes.draw do
   devise_for :users, controllers: {
     registrations: 'users/registrations'
   }
-  root "tasks#today"
   
-  # Smart lists (Things-style)
-  get "today", to: "tasks#today"
-  get "upcoming", to: "tasks#upcoming"
-  get "anytime", to: "tasks#anytime"
-  get "someday", to: "tasks#someday"
-  get "completed", to: "tasks#completed"
+  # API Routes
+  namespace :api do
+    # Task routes
+    get "tasks/today", to: "tasks#today"
+    get "tasks/upcoming", to: "tasks#upcoming"
+    get "tasks/anytime", to: "tasks#anytime"
+    get "tasks/someday", to: "tasks#someday"
+    get "tasks/completed", to: "tasks#completed"
+    get "tasks/trash", to: "tasks#trash"
+    
+    resources :tasks do
+      member do
+        patch :complete
+        patch :incomplete
+        patch :move_to_trash
+        patch :restore
+        patch :update_area
+      end
+      collection do
+        patch :update_positions
+      end
+    end
+    
+    resources :areas do
+      collection do
+        patch :update_positions
+      end
+      member do
+        get :tasks, to: "tasks#area_tasks"
+      end
+    end
+    
+    resources :recurring_tasks
+  end
   
-  # Logbook and Trash (Things-style)
-  get "logbook", to: "tasks#logbook"
-  get "trash", to: "tasks#trash"
-  delete "empty_trash", to: "tasks#empty_trash"
+  # SPA Routes - All main app routes serve the SPA
+  root "spa#index"
+  get "today", to: "spa#index"
+  get "upcoming", to: "spa#index"
+  get "anytime", to: "spa#index"
+  get "someday", to: "spa#index"
+  get "completed", to: "spa#index"
+  get "trash", to: "spa#index"
+  get "logbook", to: "spa#index"
+  get "recurring_tasks", to: "spa#index"
+  get "areas/:id", to: "spa#index"
   
-  # Recurring tasks
-  resources :recurring_tasks
-  
+  # Legacy routes for backward compatibility (redirect to SPA)
   resources :areas, except: [:index] do
     resources :tasks, except: [:index]
     collection do
@@ -46,6 +78,9 @@ Rails.application.routes.draw do
       end
     end
   end
+  
+  resources :recurring_tasks
+  delete "empty_trash", to: "tasks#empty_trash"
   
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

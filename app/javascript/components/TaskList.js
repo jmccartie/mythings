@@ -3,16 +3,25 @@ import TaskItem from './TaskItem';
 import EmptyState from './EmptyState';
 
 const TaskList = ({ 
-  initialTaskGroups, 
+  taskGroups: initialTaskGroups, 
   listName, 
   areas, 
   currentArea = null,
-  csrfToken 
+  onTaskAction,
+  onCreateTask,
+  onUpdatePositions,
+  onUpdateTaskArea,
+  listType
 }) => {
   const [taskGroups, setTaskGroups] = useState(initialTaskGroups || {});
   const [draggedTask, setDraggedTask] = useState(null);
   const [draggedFromArea, setDraggedFromArea] = useState(null);
   const [showRemoveDropZone, setShowRemoveDropZone] = useState(false);
+
+  // Update local state when props change
+  useEffect(() => {
+    setTaskGroups(initialTaskGroups || {});
+  }, [initialTaskGroups]);
 
   // Flatten all tasks for easier manipulation
   const allTasks = Object.values(taskGroups).flat();
@@ -66,8 +75,10 @@ const TaskList = ({
       e.currentTarget.style.backgroundColor = '';
       e.currentTarget.style.borderLeft = '';
       
-      // Update task area
-      handleTaskAreaChange(draggedTask.id, areaId);
+      // Update task area using parent handler
+      if (onUpdateTaskArea) {
+        onUpdateTaskArea(draggedTask.id, areaId);
+      }
     };
 
     setupTaskToAreaDragDrop();
@@ -92,246 +103,35 @@ const TaskList = ({
         target.removeEventListener('drop', handleAreaDrop);
       });
     };
-  }, [draggedTask]);
+  }, [draggedTask, onUpdateTaskArea]);
 
   const handleTaskUpdate = async (taskId, updates) => {
-    try {
-      const url = `/tasks/${taskId}`;
-      
-      const response = await fetch(url, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'X-CSRF-Token': csrfToken
-        },
-        body: JSON.stringify({ task: updates })
-      });
-
-      if (response.ok) {
-        // Update local state
-        const updatedTaskGroups = { ...taskGroups };
-        Object.keys(updatedTaskGroups).forEach(areaName => {
-          updatedTaskGroups[areaName] = updatedTaskGroups[areaName].map(task => 
-            task.id === taskId ? { ...task, ...updates } : task
-          );
-        });
-        setTaskGroups(updatedTaskGroups);
-      } else {
-        throw new Error('Failed to update task');
-      }
-    } catch (error) {
-      console.error('Error updating task:', error);
-      // Reload page on error to ensure consistency
-      window.location.reload();
+    if (onTaskAction) {
+      await onTaskAction('update', taskId, updates);
     }
   };
 
   const handleTaskAreaChange = async (taskId, areaId) => {
-    try {
-      const response = await fetch(`/tasks/${taskId}/update_area`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken
-        },
-        body: JSON.stringify({ area_id: areaId })
-      });
-
-      if (response.ok) {
-        // Find the task and its current area
-        let taskToMove = null;
-        let currentAreaName = null;
-        
-        Object.keys(taskGroups).forEach(areaName => {
-          const taskIndex = taskGroups[areaName].findIndex(task => task.id === taskId);
-          if (taskIndex !== -1) {
-            taskToMove = taskGroups[areaName][taskIndex];
-            currentAreaName = areaName;
-          }
-        });
-
-        if (taskToMove) {
-          // Find the target area name
-          const targetArea = areas.find(area => area.id.toString() === areaId);
-          const targetAreaName = targetArea ? targetArea.name : null;
-
-          // Update task with new area info
-          const updatedTask = {
-            ...taskToMove,
-            area_id: areaId ? parseInt(areaId) : null,
-            area: targetArea ? {
-              id: targetArea.id,
-              name: targetArea.name,
-              color: targetArea.color
-            } : null
-          };
-
-          // Remove task from current area and add to target area
-          const updatedTaskGroups = { ...taskGroups };
-          
-          // Remove from current area
-          if (currentAreaName !== null) {
-            updatedTaskGroups[currentAreaName] = updatedTaskGroups[currentAreaName].filter(
-              task => task.id !== taskId
-            );
-            // Remove empty area groups
-            if (updatedTaskGroups[currentAreaName].length === 0) {
-              delete updatedTaskGroups[currentAreaName];
-            }
-          }
-
-          // Add to target area
-          if (targetAreaName) {
-            if (!updatedTaskGroups[targetAreaName]) {
-              updatedTaskGroups[targetAreaName] = [];
-            }
-            updatedTaskGroups[targetAreaName].push(updatedTask);
-          } else {
-            // No area (null area)
-            const nullKey = 'null';
-            if (!updatedTaskGroups[nullKey]) {
-              updatedTaskGroups[nullKey] = [];
-            }
-            updatedTaskGroups[nullKey].push(updatedTask);
-          }
-
-          setTaskGroups(updatedTaskGroups);
-          showNotification('Task moved successfully!', 'success');
-        }
-      } else {
-        throw new Error('Failed to update task area');
-      }
-    } catch (error) {
-      console.error('Error updating task area:', error);
-      showNotification('Error moving task. Please try again.', 'error');
+    if (onUpdateTaskArea) {
+      await onUpdateTaskArea(taskId, areaId);
     }
-  };
-
-  const showNotification = (message, type = 'success') => {
-    // Remove any existing notifications
-    const existingNotification = document.querySelector('.notification');
-    if (existingNotification) {
-      existingNotification.remove();
-    }
-    
-    // Create notification element
-    const notification = document.createElement('div');
-    notification.className = 'notification';
-    notification.style.cssText = `
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      padding: 16px 20px;
-      border-radius: 8px;
-      color: white;
-      font-weight: 500;
-      font-size: 14px;
-      z-index: 10000;
-      max-width: 400px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      transform: translateX(100%);
-      transition: transform 0.3s ease;
-      ${type === 'success' ? 'background-color: #34c759;' : 'background-color: #ff3b30;'}
-    `;
-    notification.textContent = message;
-    
-    // Add to page
-    document.body.appendChild(notification);
-    
-    // Animate in
-    setTimeout(() => {
-      notification.style.transform = 'translateX(0)';
-    }, 10);
-    
-    // Auto remove after 4 seconds
-    setTimeout(() => {
-      notification.style.transform = 'translateX(100%)';
-      setTimeout(() => {
-        if (notification.parentNode) {
-          notification.remove();
-        }
-      }, 300);
-    }, 4000);
   };
 
   const handleTaskComplete = async (taskId, completed) => {
-    try {
-      const endpoint = completed ? `/tasks/${taskId}/complete` : `/tasks/${taskId}/incomplete`;
-      const response = await fetch(endpoint, {
-        method: 'PATCH',
-        headers: {
-          'X-CSRF-Token': csrfToken
-        }
-      });
-
-      if (response.ok) {
-        // For completion, we might want to remove from current view or update state
-        if (listName === 'Completed' && !completed) {
-          // Remove from completed view
-          const updatedTaskGroups = { ...taskGroups };
-          Object.keys(updatedTaskGroups).forEach(areaName => {
-            updatedTaskGroups[areaName] = updatedTaskGroups[areaName].filter(task => task.id !== taskId);
-          });
-          setTaskGroups(updatedTaskGroups);
-        } else if (listName !== 'Completed' && completed) {
-          // Remove from active views when completed
-          const updatedTaskGroups = { ...taskGroups };
-          Object.keys(updatedTaskGroups).forEach(areaName => {
-            updatedTaskGroups[areaName] = updatedTaskGroups[areaName].filter(task => task.id !== taskId);
-          });
-          setTaskGroups(updatedTaskGroups);
-        }
-      }
-    } catch (error) {
-      console.error('Error updating task completion:', error);
-      window.location.reload();
+    if (onTaskAction) {
+      await onTaskAction(completed ? 'incomplete' : 'complete', taskId);
     }
   };
 
   const handleTaskDelete = async (taskId) => {
-    try {
-      const response = await fetch(`/tasks/${taskId}/move_to_trash`, {
-        method: 'DELETE',
-        headers: {
-          'X-CSRF-Token': csrfToken
-        }
-      });
-
-      if (response.ok) {
-        // Remove from current view
-        const updatedTaskGroups = { ...taskGroups };
-        Object.keys(updatedTaskGroups).forEach(areaName => {
-          updatedTaskGroups[areaName] = updatedTaskGroups[areaName].filter(task => task.id !== taskId);
-        });
-        setTaskGroups(updatedTaskGroups);
-      }
-    } catch (error) {
-      console.error('Error deleting task:', error);
-      window.location.reload();
+    if (onTaskAction) {
+      await onTaskAction('trash', taskId);
     }
   };
 
   const handleTaskRestore = async (taskId) => {
-    try {
-      const response = await fetch(`/tasks/${taskId}/restore`, {
-        method: 'PATCH',
-        headers: {
-          'X-CSRF-Token': csrfToken
-        }
-      });
-
-      if (response.ok) {
-        // Remove from trash view
-        const updatedTaskGroups = { ...taskGroups };
-        Object.keys(updatedTaskGroups).forEach(areaName => {
-          updatedTaskGroups[areaName] = updatedTaskGroups[areaName].filter(task => task.id !== taskId);
-        });
-        setTaskGroups(updatedTaskGroups);
-      }
-    } catch (error) {
-      console.error('Error restoring task:', error);
-      window.location.reload();
+    if (onTaskAction) {
+      await onTaskAction('restore', taskId);
     }
   };
 
@@ -362,29 +162,14 @@ const TaskList = ({
   };
 
   const handleAreaChange = async (taskId, newAreaId) => {
-    try {
-      const response = await fetch(`/tasks/${taskId}/update_area`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken
-        },
-        body: JSON.stringify({ area_id: newAreaId })
-      });
-
-      if (response.ok) {
-        // Reload to show updated grouping
-        window.location.reload();
-      }
-    } catch (error) {
-      console.error('Error updating task area:', error);
-      window.location.reload();
+    if (onUpdateTaskArea) {
+      await onUpdateTaskArea(taskId, newAreaId);
     }
   };
 
   const handleRemoveFromArea = () => {
-    if (draggedTask) {
-      handleAreaChange(draggedTask.id, null);
+    if (draggedTask && onUpdateTaskArea) {
+      onUpdateTaskArea(draggedTask.id, null);
     }
   };
 
@@ -475,7 +260,6 @@ const TaskList = ({
                 onDragStart={handleTaskDragStart}
                 onDragEnd={handleTaskDragEnd}
                 onAreaChange={handleAreaChange}
-                csrfToken={csrfToken}
                 isDraggable={listName !== 'Completed'}
               />
             ))}

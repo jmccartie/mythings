@@ -54,6 +54,10 @@ class Task < ApplicationRecord
     update!(trashed_at: nil)
   end
   
+  def move_to_trash!
+    trash!
+  end
+  
   def overdue?
     due_date.present? && due_date < Date.current && !completed?
   end

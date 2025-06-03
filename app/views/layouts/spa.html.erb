@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= content_for(:title) || "MyThings" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+    
+    <!-- Inter font for clean typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <%# Includes all stylesheet files in app/assets/stylesheets %>
+    <%= stylesheet_link_tag :app %>
+    <%= javascript_importmap_tags %>
+    <%= javascript_include_tag "spa", "data-turbo-track": "reload", type: "module" %>
+    
+    <script>
+      // Make timezones available globally for React
+      window.timezones = <%= ActiveSupport::TimeZone.all.map(&:name).to_json.html_safe %>;
+    </script>
+  </head>
+
+  <body>
+    <!-- React App Root -->
+    <div id="react-app-root" 
+         data-user='<%= {
+           id: current_user.id,
+           name: current_user.name,
+           email: current_user.email,
+           timezone: current_user.timezone
+         }.to_json %>'
+         data-csrf-token="<%= form_authenticity_token %>">
+      <!-- Fallback content while React loads -->
+      <div style="display: flex; align-items: center; justify-content: center; height: 100vh; font-size: 16px; color: #86868b;">
+        Loading...
+      </div>
+    </div>
+
+    <%= yield %>
+  </body>
+</html> 

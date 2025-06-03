@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
+import { useAppState } from '../contexts/AppStateContext';
+import { useNotification } from '../contexts/NotificationContext';
 
-const UserInfo = ({ user, timezones, csrfToken }) => {
+const UserInfo = () => {
+  const { user } = useAppState();
+  const { showSuccess, showError } = useNotification();
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({
-    name: user.name || '',
-    timezone: user.timezone || 'UTC'
+    name: user?.name || '',
+    timezone: user?.timezone || 'UTC'
   });
   const [isLoading, setIsLoading] = useState(false);
 
   // Use timezones from Rails, fallback to basic list if not provided
-  const availableTimezones = timezones || [
+  const availableTimezones = window.timezones || [
     'UTC',
     'America/New_York',
     'America/Chicago', 
@@ -30,6 +34,8 @@ const UserInfo = ({ user, timezones, csrfToken }) => {
     setIsLoading(true);
 
     try {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+      
       const response = await fetch('/users', {
         method: 'PATCH',
         headers: {
@@ -47,68 +53,24 @@ const UserInfo = ({ user, timezones, csrfToken }) => {
 
       if (response.ok) {
         setShowModal(false);
-        // Show success notification
-        showNotification('Settings updated successfully!', 'success');
+        showSuccess('Settings updated successfully!');
         // Reload page to update UI
         setTimeout(() => window.location.reload(), 1000);
       } else {
         const errorData = await response.json();
-        showNotification(errorData.errors?.join(', ') || 'Failed to update settings', 'error');
+        showError(errorData.errors?.join(', ') || 'Failed to update settings');
       }
     } catch (error) {
       console.error('Error updating settings:', error);
-      showNotification('Error updating settings. Please try again.', 'error');
+      showError('Error updating settings. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const showNotification = (message, type = 'success') => {
-    // Remove any existing notifications
-    const existingNotification = document.querySelector('.notification');
-    if (existingNotification) {
-      existingNotification.remove();
-    }
-    
-    // Create notification element
-    const notification = document.createElement('div');
-    notification.className = 'notification';
-    notification.style.cssText = `
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      padding: 16px 20px;
-      border-radius: 8px;
-      color: white;
-      font-weight: 500;
-      font-size: 14px;
-      z-index: 10000;
-      max-width: 400px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-      transform: translateX(100%);
-      transition: transform 0.3s ease;
-      ${type === 'success' ? 'background-color: #34c759;' : 'background-color: #ff3b30;'}
-    `;
-    notification.textContent = message;
-    
-    // Add to page
-    document.body.appendChild(notification);
-    
-    // Animate in
-    setTimeout(() => {
-      notification.style.transform = 'translateX(0)';
-    }, 10);
-    
-    // Auto remove after 4 seconds
-    setTimeout(() => {
-      notification.style.transform = 'translateX(100%)';
-      setTimeout(() => {
-        if (notification.parentNode) {
-          notification.remove();
-        }
-      }, 300);
-    }, 4000);
-  };
+  if (!user) {
+    return null;
+  }
 
   return (
     <>

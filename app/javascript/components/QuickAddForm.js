@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
+import { useAppState } from '../contexts/AppStateContext';
+import { useNotification } from '../contexts/NotificationContext';
+import { ApiService } from '../services/ApiService';
 
 const QuickAddForm = () => {
   const [title, setTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState({ message: '', type: '' });
+  const { setCounts } = useAppState();
+  const { showSuccess, showError } = useNotification();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -12,54 +16,22 @@ const QuickAddForm = () => {
     if (!trimmedTitle) return;
     
     setIsSubmitting(true);
-    setFeedback({ message: '', type: '' });
     
     try {
-      // Get CSRF token
-      const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+      const response = await ApiService.createTask({ title: trimmedTitle });
       
-      // Create form data
-      const formData = new FormData();
-      formData.append('task[title]', trimmedTitle);
-      
-      // Submit via fetch
-      const response = await fetch('/tasks', {
-        method: 'POST',
-        headers: {
-          'X-CSRF-Token': csrfToken,
-          'Accept': 'application/json'
-        },
-        body: formData
-      });
-      
-      if (response.ok) {
-        // Success - clear input and show feedback
+      if (response.success) {
         setTitle('');
-        setFeedback({ message: 'Task added!', type: 'success' });
+        showSuccess('Task added!');
         
-        // Check if we're already on the Anytime view
-        const currentPath = window.location.pathname;
-        const isAnytimeView = currentPath === '/anytime';
-        
-        // Redirect after a brief delay
-        setTimeout(() => {
-          if (isAnytimeView) {
-            window.location.href = '/anytime?focus_quick_add=true';
-          } else {
-            window.location.href = '/anytime?focus_quick_add=true';
-          }
-        }, 500);
-      } else {
-        throw new Error('Network response was not ok');
+        // Update counts if provided
+        if (response.data?.counts) {
+          setCounts(response.data.counts);
+        }
       }
     } catch (error) {
       console.error('Error adding task:', error);
-      setFeedback({ message: 'Error adding task. Try again...', type: 'error' });
-      
-      // Clear error message after 3 seconds
-      setTimeout(() => {
-        setFeedback({ message: '', type: '' });
-      }, 3000);
+      showError('Error adding task. Try again...');
     } finally {
       setIsSubmitting(false);
     }
@@ -72,29 +44,19 @@ const QuickAddForm = () => {
   };
 
   const getInputStyle = () => {
-    const baseStyle = {
+    return {
       width: '100%',
       padding: '8px 12px',
       border: '1px solid #d1d1d6',
       borderRadius: '6px',
       fontSize: '14px',
       transition: 'all 0.2s ease',
-      outline: 'none'
+      outline: 'none',
+      backgroundColor: '#f9f9fb'
     };
-
-    if (feedback.type === 'success') {
-      return { ...baseStyle, borderColor: '#34c759', backgroundColor: '#ffffff' };
-    } else if (feedback.type === 'error') {
-      return { ...baseStyle, borderColor: '#ff3b30', backgroundColor: '#ffffff' };
-    } else {
-      return { ...baseStyle, backgroundColor: '#f9f9fb' };
-    }
   };
 
   const getPlaceholder = () => {
-    if (feedback.message) {
-      return feedback.message;
-    }
     return isSubmitting ? 'Adding task...' : 'Quick add task...';
   };
 
@@ -110,10 +72,8 @@ const QuickAddForm = () => {
           e.target.style.borderColor = '#007aff';
         }}
         onBlur={(e) => {
-          if (!feedback.type) {
-            e.target.style.backgroundColor = '#f9f9fb';
-            e.target.style.borderColor = '#d1d1d6';
-          }
+          e.target.style.backgroundColor = '#f9f9fb';
+          e.target.style.borderColor = '#d1d1d6';
         }}
         placeholder={getPlaceholder()}
         style={getInputStyle()}
