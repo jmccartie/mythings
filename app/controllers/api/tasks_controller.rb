@@ -1,5 +1,5 @@
 class Api::TasksController < Api::BaseController
-  before_action :set_task, only: [:show, :update, :destroy, :complete, :incomplete, :move_to_trash, :restore]
+  before_action :set_task, only: [:update, :destroy, :complete, :incomplete, :move_to_trash, :restore]
   before_action :set_areas, only: [:create, :update]
 
   # GET /api/tasks/today
@@ -180,7 +180,7 @@ class Api::TasksController < Api::BaseController
 
   # PATCH /api/tasks/update_positions
   def update_positions
-    positions = params[:positions] || []
+    positions = params[:task_positions] || []
     
     positions.each do |position_data|
       task = current_user.tasks.find(position_data[:id])
@@ -188,6 +188,19 @@ class Api::TasksController < Api::BaseController
     end
     
     render_success({}, 'Task positions updated!')
+  end
+
+  # DELETE /api/tasks/empty_trash
+  def empty_trash
+    trashed_tasks = current_user.tasks.trashed
+    count = trashed_tasks.count
+    
+    trashed_tasks.destroy_all
+    
+    render_success(
+      { counts: sidebar_counts },
+      "#{count} tasks permanently deleted from trash!"
+    )
   end
 
   private
@@ -217,8 +230,11 @@ class Api::TasksController < Api::BaseController
     # Sort areas by position, with 'No Area' last
     sorted_groups = {}
     
+    # Ensure areas are loaded
+    areas = @areas || current_user.areas.ordered
+    
     # Add area groups first (sorted by area position)
-    @areas&.each do |area|
+    areas.each do |area|
       if grouped[area.name]&.any?
         sorted_groups[area.name] = grouped[area.name]
       end
@@ -274,8 +290,7 @@ class Api::TasksController < Api::BaseController
     {
       id: item.id,
       content: item.content,
-      completed_at: item.completed_at,
-      completed: item.completed?,
+      completed: item.completed,
       position: item.position
     }
   end

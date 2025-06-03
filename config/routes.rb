@@ -5,6 +5,9 @@ Rails.application.routes.draw do
   
   # API Routes
   namespace :api do
+    # User routes
+    get "users/timezones", to: "users#timezones"
+    
     # Task routes
     get "tasks/today", to: "tasks#today"
     get "tasks/upcoming", to: "tasks#upcoming"
@@ -23,6 +26,7 @@ Rails.application.routes.draw do
       end
       collection do
         patch :update_positions
+        delete :empty_trash
       end
     end
     
