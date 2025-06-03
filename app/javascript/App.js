@@ -21,34 +21,30 @@ const App = ({ user, csrfToken }) => {
 
   if (isLoading) {
     return (
-      <div className="app-container">
-        <div style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'center', 
-          height: '100vh',
-          fontSize: '16px',
-          color: '#86868b'
-        }}>
-          Loading...
-        </div>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100vh',
+        fontSize: '16px',
+        color: '#86868b'
+      }}>
+        Loading...
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="app-container">
-        <div style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'center', 
-          height: '100vh',
-          fontSize: '16px',
-          color: '#ff3b30'
-        }}>
-          Error: {error}
-        </div>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100vh',
+        fontSize: '16px',
+        color: '#ff3b30'
+      }}>
+        Error: {error}
       </div>
     );
   }
@@ -57,11 +53,10 @@ const App = ({ user, csrfToken }) => {
     <NotificationProvider>
       <AppStateProvider user={user}>
         <Router>
-          <div className="app-container">
+          <div className="app-layout">
             <Sidebar />
             <main className="main-content">
               <Routes>
-                {/* Smart Lists */}
                 <Route path="/" element={<Navigate to="/today" replace />} />
                 <Route path="/today" element={<TaskListPage listType="today" />} />
                 <Route path="/upcoming" element={<TaskListPage listType="upcoming" />} />
@@ -69,16 +64,9 @@ const App = ({ user, csrfToken }) => {
                 <Route path="/someday" element={<TaskListPage listType="someday" />} />
                 <Route path="/completed" element={<TaskListPage listType="completed" />} />
                 <Route path="/trash" element={<TaskListPage listType="trash" />} />
-                
-                {/* Areas */}
-                <Route path="/areas/:areaId" element={<AreaPage />} />
-                
-                {/* Other Pages */}
-                <Route path="/recurring_tasks" element={<RecurringTasksPage />} />
                 <Route path="/logbook" element={<LogbookPage />} />
-                
-                {/* Catch all - redirect to today */}
-                <Route path="*" element={<Navigate to="/today" replace />} />
+                <Route path="/recurring_tasks" element={<RecurringTasksPage />} />
+                <Route path="/areas/:areaId" element={<AreaPage />} />
               </Routes>
             </main>
           </div>

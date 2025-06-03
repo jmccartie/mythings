@@ -34,8 +34,7 @@ function appStateReducer(state, action) {
     case 'SET_TASKS':
       return { 
         ...state, 
-        tasks: { ...state.tasks, [action.listType]: action.payload },
-        loading: false 
+        tasks: { ...state.tasks, [action.listType]: action.payload }
       };
     
     case 'SET_AREAS':
@@ -44,75 +43,8 @@ function appStateReducer(state, action) {
     case 'SET_COUNTS':
       return { ...state, counts: { ...state.counts, ...action.payload } };
     
-    case 'ADD_TASK':
-      const currentTasks = state.tasks[action.listType] || {};
-      const areaKey = action.task.area ? action.task.area.name : 'null';
-      const currentAreaTasks = currentTasks[areaKey] || [];
-      
-      return {
-        ...state,
-        tasks: {
-          ...state.tasks,
-          [action.listType]: {
-            ...currentTasks,
-            [areaKey]: [...currentAreaTasks, action.task]
-          }
-        }
-      };
-    
-    case 'UPDATE_TASK':
-      const updatedTasks = { ...state.tasks };
-      
-      // Update task in all lists where it might exist
-      Object.keys(updatedTasks).forEach(listType => {
-        const taskGroups = updatedTasks[listType];
-        if (taskGroups) {
-          Object.keys(taskGroups).forEach(areaKey => {
-            const tasks = taskGroups[areaKey];
-            const taskIndex = tasks.findIndex(t => t.id === action.task.id);
-            if (taskIndex !== -1) {
-              tasks[taskIndex] = action.task;
-            }
-          });
-        }
-      });
-      
-      return { ...state, tasks: updatedTasks };
-    
-    case 'REMOVE_TASK':
-      const filteredTasks = { ...state.tasks };
-      
-      // Remove task from all lists
-      Object.keys(filteredTasks).forEach(listType => {
-        const taskGroups = filteredTasks[listType];
-        if (taskGroups) {
-          Object.keys(taskGroups).forEach(areaKey => {
-            taskGroups[areaKey] = taskGroups[areaKey].filter(t => t.id !== action.taskId);
-          });
-        }
-      });
-      
-      return { ...state, tasks: filteredTasks };
-    
-    case 'ADD_AREA':
-      return { ...state, areas: [...state.areas, action.area] };
-    
-    case 'UPDATE_AREA':
-      return {
-        ...state,
-        areas: state.areas.map(area => 
-          area.id === action.area.id ? action.area : area
-        )
-      };
-    
-    case 'REMOVE_AREA':
-      return {
-        ...state,
-        areas: state.areas.filter(area => area.id !== action.areaId)
-      };
-    
-    case 'REORDER_AREAS':
-      return { ...state, areas: action.areas };
+    case 'CLEAR_ERROR':
+      return { ...state, error: null };
     
     default:
       return state;
@@ -122,7 +54,7 @@ function appStateReducer(state, action) {
 export const AppStateProvider = ({ children, user }) => {
   const [state, dispatch] = useReducer(appStateReducer, {
     ...initialState,
-    user
+    user: user
   });
 
   const setLoading = useCallback((loading) => {
@@ -131,6 +63,10 @@ export const AppStateProvider = ({ children, user }) => {
 
   const setError = useCallback((error) => {
     dispatch({ type: 'SET_ERROR', payload: error });
+  }, []);
+
+  const setUser = useCallback((user) => {
+    dispatch({ type: 'SET_USER', payload: user });
   }, []);
 
   const setTasks = useCallback((listType, tasks) => {
@@ -145,48 +81,19 @@ export const AppStateProvider = ({ children, user }) => {
     dispatch({ type: 'SET_COUNTS', payload: counts });
   }, []);
 
-  const addTask = useCallback((listType, task) => {
-    dispatch({ type: 'ADD_TASK', listType, task });
-  }, []);
-
-  const updateTask = useCallback((task) => {
-    dispatch({ type: 'UPDATE_TASK', task });
-  }, []);
-
-  const removeTask = useCallback((taskId) => {
-    dispatch({ type: 'REMOVE_TASK', taskId });
-  }, []);
-
-  const addArea = useCallback((area) => {
-    dispatch({ type: 'ADD_AREA', area });
-  }, []);
-
-  const updateArea = useCallback((area) => {
-    dispatch({ type: 'UPDATE_AREA', area });
-  }, []);
-
-  const removeArea = useCallback((areaId) => {
-    dispatch({ type: 'REMOVE_AREA', areaId });
-  }, []);
-
-  const reorderAreas = useCallback((areas) => {
-    dispatch({ type: 'REORDER_AREAS', areas });
+  const clearError = useCallback(() => {
+    dispatch({ type: 'CLEAR_ERROR' });
   }, []);
 
   const value = {
     ...state,
     setLoading,
     setError,
+    setUser,
     setTasks,
     setAreas,
     setCounts,
-    addTask,
-    updateTask,
-    removeTask,
-    addArea,
-    updateArea,
-    removeArea,
-    reorderAreas
+    clearError
   };
 
   return (

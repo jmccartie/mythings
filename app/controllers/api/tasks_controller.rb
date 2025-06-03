@@ -22,7 +22,7 @@ class Api::TasksController < Api::BaseController
     
     render_success({
       task_groups: serialize_task_groups(task_groups),
-      list_name: "Upcoming", 
+      list_name: "Upcoming",
       areas: serialize_areas,
       counts: sidebar_counts
     })
@@ -36,7 +36,7 @@ class Api::TasksController < Api::BaseController
     render_success({
       task_groups: serialize_task_groups(task_groups),
       list_name: "Anytime",
-      areas: serialize_areas, 
+      areas: serialize_areas,
       counts: sidebar_counts
     })
   end
@@ -56,7 +56,7 @@ class Api::TasksController < Api::BaseController
 
   # GET /api/tasks/completed
   def completed
-    tasks = current_user.tasks.completed.includes(:area, checklist_items: []).order(completed_at: :desc)
+    tasks = current_user.tasks.completed.includes(:area, checklist_items: []).ordered
     task_groups = group_tasks_by_area(tasks)
     
     render_success({
@@ -69,20 +69,21 @@ class Api::TasksController < Api::BaseController
 
   # GET /api/tasks/trash
   def trash
-    tasks = current_user.tasks.trashed.includes(:area, checklist_items: []).order(trashed_at: :desc)
+    tasks = current_user.tasks.trashed.includes(:area, checklist_items: []).ordered
+    task_groups = group_tasks_by_area(tasks)
     
     render_success({
-      tasks: serialize_tasks(tasks),
+      task_groups: serialize_task_groups(task_groups),
       list_name: "Trash",
       areas: serialize_areas,
       counts: sidebar_counts
     })
   end
 
-  # GET /api/areas/:area_id/tasks
+  # GET /api/areas/:id/tasks
   def area_tasks
-    area = current_user.areas.find(params[:area_id])
-    tasks = area.tasks.active.includes(checklist_items: []).ordered
+    area = current_user.areas.find(params[:id])
+    tasks = area.tasks.active.includes(:area, checklist_items: []).ordered
     task_groups = group_tasks_by_area(tasks)
     
     render_success({
@@ -124,7 +125,10 @@ class Api::TasksController < Api::BaseController
   # DELETE /api/tasks/:id
   def destroy
     @task.destroy
-    render_success({ counts: sidebar_counts }, 'Task deleted successfully!')
+    render_success(
+      { counts: sidebar_counts },
+      'Task deleted successfully!'
+    )
   end
 
   # PATCH /api/tasks/:id/complete
@@ -148,7 +152,10 @@ class Api::TasksController < Api::BaseController
   # PATCH /api/tasks/:id/move_to_trash
   def move_to_trash
     @task.move_to_trash!
-    render_success({ counts: sidebar_counts }, 'Task moved to trash!')
+    render_success(
+      { counts: sidebar_counts },
+      'Task moved to trash!'
+    )
   end
 
   # PATCH /api/tasks/:id/restore
@@ -160,40 +167,33 @@ class Api::TasksController < Api::BaseController
     )
   end
 
-  # PATCH /api/tasks/update_positions
-  def update_positions
-    positions_data = params[:positions]
-    
-    Task.transaction do
-      positions_data.each do |position_data|
-        task = current_user.tasks.find(position_data[:id])
-        task.update_column(:position, position_data[:position])
-      end
-    end
-    
-    render_success({}, 'Task positions updated!')
-  end
-
   # PATCH /api/tasks/:id/update_area
   def update_area
     area_id = params[:area_id].present? ? params[:area_id] : nil
+    @task.update!(area_id: area_id)
     
-    if @task.update(area_id: area_id)
-      render_success(
-        { task: serialize_task(@task), counts: sidebar_counts },
-        'Task area updated!'
-      )
-    else
-      render_error('Failed to update task area', @task.errors.full_messages)
+    render_success(
+      { task: serialize_task(@task), counts: sidebar_counts },
+      'Task area updated!'
+    )
+  end
+
+  # PATCH /api/tasks/update_positions
+  def update_positions
+    positions = params[:positions] || []
+    
+    positions.each do |position_data|
+      task = current_user.tasks.find(position_data[:id])
+      task.update!(position: position_data[:position])
     end
+    
+    render_success({}, 'Task positions updated!')
   end
 
   private
 
   def set_task
     @task = current_user.tasks.find(params[:id])
-  rescue ActiveRecord::RecordNotFound
-    render_not_found('Task not found')
   end
 
   def set_areas
@@ -201,74 +201,59 @@ class Api::TasksController < Api::BaseController
   end
 
   def task_params
-    params.require(:task).permit(:title, :notes, :due_date, :when_date, :area_id, 
-                                  checklist_items_attributes: [:id, :content, :completed, :position, :_destroy])
+    # Handle both direct params and nested task params
+    if params[:task].present?
+      params.require(:task).permit(:title, :notes, :when_date, :due_date, :area_id, 
+                                    checklist_items_attributes: [:id, :content, :position, :_destroy])
+    else
+      params.permit(:title, :notes, :when_date, :due_date, :area_id)
+    end
   end
 
   def group_tasks_by_area(tasks)
-    # Same logic as original controller
-    tasks_with_areas = tasks.select(&:area)
-    tasks_without_areas = tasks.reject(&:area)
+    # Group tasks by area, with nil area tasks grouped under 'No Area'
+    grouped = tasks.group_by { |task| task.area&.name || 'No Area' }
     
-    grouped_with_areas = tasks_with_areas.group_by { |task| task.area.name }
-    
+    # Sort areas by position, with 'No Area' last
     sorted_groups = {}
     
-    if tasks_without_areas.any?
-      sorted_groups[nil] = tasks_without_areas
+    # Add area groups first (sorted by area position)
+    @areas&.each do |area|
+      if grouped[area.name]&.any?
+        sorted_groups[area.name] = grouped[area.name]
+      end
     end
     
-    current_user.areas.ordered.each do |area|
-      if grouped_with_areas[area.name].present?
-        sorted_groups[area.name] = grouped_with_areas[area.name]
-      end
+    # Add 'No Area' group last if it exists
+    if grouped['No Area']&.any?
+      sorted_groups['No Area'] = grouped['No Area']
     end
     
     sorted_groups
   end
 
   def serialize_task_groups(task_groups)
-    serialized_groups = {}
-    
-    task_groups.each do |area_name, tasks|
-      key = area_name.nil? ? "null" : area_name.to_s
-      serialized_groups[key] = serialize_tasks(tasks)
+    task_groups.transform_values do |tasks|
+      tasks.map { |task| serialize_task(task) }
     end
-    
-    serialized_groups
-  end
-
-  def serialize_tasks(tasks)
-    tasks.map { |task| serialize_task(task) }
   end
 
   def serialize_task(task)
     {
       id: task.id,
-      title: task.title || "",
-      notes: task.notes || "",
-      when_date: task.when_date&.strftime('%Y-%m-%d'),
-      due_date: task.due_date&.strftime('%Y-%m-%d'),
-      area_id: task.area_id,
+      title: task.title,
+      notes: task.notes,
+      when_date: task.when_date,
+      due_date: task.due_date,
+      completed_at: task.completed_at,
       completed: task.completed?,
-      completed_at: task.completed_at&.strftime('%Y-%m-%d'),
+      trashed_at: task.trashed_at,
       trashed: task.trashed?,
-      trashed_at: task.trashed_at&.strftime('%Y-%m-%d'),
       position: task.position,
+      area_id: task.area_id,
       area: task.area ? serialize_area(task.area) : nil,
-      checklist_items: task.checklist_items.map do |item|
-        {
-          id: item.id,
-          content: item.content || "",
-          completed: item.completed,
-          position: item.position
-        }
-      end
+      checklist_items: task.checklist_items.map { |item| serialize_checklist_item(item) }
     }
-  end
-
-  def serialize_areas
-    current_user.areas.ordered.map { |area| serialize_area(area) }
   end
 
   def serialize_area(area)
@@ -276,7 +261,22 @@ class Api::TasksController < Api::BaseController
       id: area.id,
       name: area.name,
       color: area.color,
+      position: area.position,
       active_tasks_count: area.active_tasks_count
+    }
+  end
+
+  def serialize_areas
+    current_user.areas.ordered.map { |area| serialize_area(area) }
+  end
+
+  def serialize_checklist_item(item)
+    {
+      id: item.id,
+      content: item.content,
+      completed_at: item.completed_at,
+      completed: item.completed?,
+      position: item.position
     }
   end
 

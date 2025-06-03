@@ -39,32 +39,22 @@ class ApiServiceClass {
     }
   }
 
-  // Task endpoints
+  // Task methods
   async getTasks(listType) {
     return this.request(`/tasks/${listType}`);
-  }
-
-  async getAreaTasks(areaId) {
-    return this.request(`/areas/${areaId}/tasks`);
   }
 
   async createTask(taskData) {
     return this.request('/tasks', {
       method: 'POST',
-      body: { task: taskData }
+      body: taskData
     });
   }
 
-  async updateTask(taskId, taskData) {
+  async updateTask(taskId, updates) {
     return this.request(`/tasks/${taskId}`, {
       method: 'PATCH',
-      body: { task: taskData }
-    });
-  }
-
-  async deleteTask(taskId) {
-    return this.request(`/tasks/${taskId}`, {
-      method: 'DELETE'
+      body: { task: updates }
     });
   }
 
@@ -92,6 +82,12 @@ class ApiServiceClass {
     });
   }
 
+  async deleteTask(taskId) {
+    return this.request(`/tasks/${taskId}`, {
+      method: 'DELETE'
+    });
+  }
+
   async updateTaskPositions(positions) {
     return this.request('/tasks/update_positions', {
       method: 'PATCH',
@@ -106,22 +102,26 @@ class ApiServiceClass {
     });
   }
 
-  // Area endpoints
+  // Area methods
   async getAreas() {
     return this.request('/areas');
+  }
+
+  async getAreaTasks(areaId) {
+    return this.request(`/areas/${areaId}/tasks`);
   }
 
   async createArea(areaData) {
     return this.request('/areas', {
       method: 'POST',
-      body: { area: areaData }
+      body: areaData
     });
   }
 
-  async updateArea(areaId, areaData) {
+  async updateArea(areaId, updates) {
     return this.request(`/areas/${areaId}`, {
       method: 'PATCH',
-      body: { area: areaData }
+      body: { area: updates }
     });
   }
 
@@ -138,27 +138,27 @@ class ApiServiceClass {
     });
   }
 
-  // Recurring task endpoints
+  // Recurring task methods
   async getRecurringTasks() {
     return this.request('/recurring_tasks');
   }
 
-  async createRecurringTask(recurringTaskData) {
+  async createRecurringTask(taskData) {
     return this.request('/recurring_tasks', {
       method: 'POST',
-      body: { recurring_task: recurringTaskData }
+      body: taskData
     });
   }
 
-  async updateRecurringTask(recurringTaskId, recurringTaskData) {
-    return this.request(`/recurring_tasks/${recurringTaskId}`, {
+  async updateRecurringTask(taskId, updates) {
+    return this.request(`/recurring_tasks/${taskId}`, {
       method: 'PATCH',
-      body: { recurring_task: recurringTaskData }
+      body: { recurring_task: updates }
     });
   }
 
-  async deleteRecurringTask(recurringTaskId) {
-    return this.request(`/recurring_tasks/${recurringTaskId}`, {
+  async deleteRecurringTask(taskId) {
+    return this.request(`/recurring_tasks/${taskId}`, {
       method: 'DELETE'
     });
   }

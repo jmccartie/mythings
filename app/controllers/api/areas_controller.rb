@@ -45,49 +45,37 @@ class Api::AreasController < Api::BaseController
   # DELETE /api/areas/:id
   def destroy
     @area.destroy
-    render_success({ counts: sidebar_counts }, 'Area deleted successfully!')
+    render_success(
+      { counts: sidebar_counts },
+      'Area deleted successfully!'
+    )
   end
 
   # PATCH /api/areas/update_positions
   def update_positions
-    positions = params[:positions]
+    positions = params[:positions] || []
     
-    Area.transaction do
-      # First, set all positions to negative values to avoid uniqueness conflicts
-      positions.each_with_index do |position_data, index|
-        area = current_user.areas.find(position_data[:id])
-        area.update_column(:position, -(index + 1))
-      end
-      
-      # Then set the correct positive positions
-      positions.each do |position_data|
-        area = current_user.areas.find(position_data[:id])
-        area.update_column(:position, position_data[:position])
-      end
+    positions.each do |position_data|
+      area = current_user.areas.find(position_data[:id])
+      area.update!(position: position_data[:position])
     end
     
     render_success({}, 'Area positions updated!')
-  rescue ActiveRecord::RecordNotFound
-    render_not_found('Area not found')
-  rescue => e
-    Rails.logger.error "Error updating area positions: #{e.message}"
-    render_error('Failed to update area positions')
   end
 
   private
 
   def set_area
     @area = current_user.areas.find(params[:id])
-  rescue ActiveRecord::RecordNotFound
-    render_not_found('Area not found')
   end
 
   def area_params
-    params.require(:area).permit(:name, :color)
-  end
-
-  def serialize_areas(areas)
-    areas.map { |area| serialize_area(area) }
+    # Handle both direct params and nested area params
+    if params[:area].present?
+      params.require(:area).permit(:name, :color)
+    else
+      params.permit(:name, :color)
+    end
   end
 
   def serialize_area(area)
@@ -96,8 +84,12 @@ class Api::AreasController < Api::BaseController
       name: area.name,
       color: area.color,
       position: area.position,
-      active_tasks_count: area.respond_to?(:active_tasks_count) ? area.active_tasks_count : area.tasks.active.count
+      active_tasks_count: area.active_tasks_count
     }
+  end
+
+  def serialize_areas(areas)
+    areas.map { |area| serialize_area(area) }
   end
 
   def sidebar_counts
