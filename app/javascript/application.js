@@ -253,7 +253,7 @@ const ApiService = {
 };
 
 // Task List Component that loads real data
-const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate }) => {
+const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate, refreshTrigger }) => {
   const [taskGroups, setTaskGroups] = useState({});
   const [areas, setAreas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -263,11 +263,47 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate })
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [editFormData, setEditFormData] = useState({});
   const [dragOverTaskId, setDragOverTaskId] = useState(null);
+  const [showNewTaskForm, setShowNewTaskForm] = useState(false);
+  const [newTaskData, setNewTaskData] = useState({
+    title: '',
+    notes: '',
+    when_date: '',
+    due_date: '',
+    area_id: ''
+  });
+
+  // Helper function to get due date status
+  const getDueDateStatus = (dueDate) => {
+    if (!dueDate) return null;
+    
+    const due = new Date(dueDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    due.setHours(0, 0, 0, 0);
+    
+    const diffTime = due - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) return { status: 'overdue', text: 'Overdue' };
+    if (diffDays === 0) return { status: 'today', text: 'Due today' };
+    if (diffDays === 1) return { status: 'tomorrow', text: 'Due tomorrow' };
+    return { status: 'future', text: `${diffDays} days` };
+  };
+
+  // Helper function to format when date
+  const formatWhenDate = (whenDate) => {
+    if (!whenDate) return null;
+    const date = new Date(whenDate + 'T00:00:00');
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: '2-digit' 
+    });
+  };
 
   useEffect(() => {
     loadTasks();
     loadAreas();
-  }, [listType]);
+  }, [listType, refreshTrigger]);
 
   // Auto-dismiss notifications
   useEffect(() => {
@@ -333,6 +369,49 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate })
     } catch (err) {
       showNotification(err.message, 'error');
       console.error('Failed to add task:', err);
+    }
+  };
+
+  const handleNewTaskSubmit = async (e) => {
+    e.preventDefault();
+    if (!newTaskData.title?.trim()) return;
+
+    try {
+      const taskData = {
+        title: newTaskData.title.trim(),
+        notes: newTaskData.notes || '',
+        when_date: newTaskData.when_date || null,
+        due_date: newTaskData.due_date || null,
+        area_id: newTaskData.area_id || null
+      };
+
+      // Set when_date based on listType if not already set
+      if (!taskData.when_date) {
+        const today = new Date().toISOString().split('T')[0];
+        if (listType === 'today') {
+          taskData.when_date = today;
+        } else if (listType === 'upcoming') {
+          // Set to tomorrow for upcoming
+          const tomorrow = new Date();
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          taskData.when_date = tomorrow.toISOString().split('T')[0];
+        }
+        // For anytime and someday, leave when_date as null
+      }
+
+      const response = await ApiService.post('/api/tasks', { task: taskData });
+      
+      if (response.success) {
+        showNotification('Task created successfully!');
+        setShowNewTaskForm(false);
+        setNewTaskData({ title: '', notes: '', when_date: '', due_date: '', area_id: '' });
+        await loadTasks();
+      } else {
+        throw new Error(response.message || 'Failed to create task');
+      }
+    } catch (err) {
+      showNotification(err.message, 'error');
+      console.error('Failed to create task:', err);
     }
   };
 
@@ -593,15 +672,25 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate })
   return (
     <div>
       <div className="content-header">
-        <h1 className="content-title">{listName} Tasks</h1>
-        <p className="content-subtitle">
-          {listType === 'today' && 'Tasks scheduled for today'}
-          {listType === 'upcoming' && 'Tasks coming up soon'}
-          {listType === 'anytime' && 'Tasks you can do anytime'}
-          {listType === 'someday' && 'Tasks for someday/maybe'}
-          {listType === 'completed' && 'Your completed tasks'}
-          {listType === 'trash' && 'Deleted tasks'}
-        </p>
+        <div>
+          <h1 className="content-title">{listName}</h1>
+          <p className="content-subtitle">
+            {listType === 'today' && 'Tasks scheduled for today'}
+            {listType === 'upcoming' && 'Tasks coming up soon'}
+            {listType === 'anytime' && 'Tasks you can do anytime'}
+            {listType === 'someday' && 'Tasks for someday/maybe'}
+            {listType === 'completed' && 'Your completed tasks'}
+            {listType === 'trash' && 'Deleted tasks'}
+          </p>
+        </div>
+        {!['completed', 'trash'].includes(listType) && (
+          <button
+            onClick={() => setShowNewTaskForm(!showNewTaskForm)}
+            className={`btn ${showNewTaskForm ? 'btn-secondary' : 'btn-primary'}`}
+          >
+            {showNewTaskForm ? 'Cancel' : 'New task'}
+          </button>
+        )}
       </div>
       
       {/* Notification */}
@@ -611,44 +700,81 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate })
         </div>
       )}
       
-      {/* Quick Add Form */}
-      {!['completed', 'trash'].includes(listType) && (
-        <div style={{ padding: '0 40px 20px' }}>
-          <form onSubmit={(e) => {
-            e.preventDefault();
-            const input = e.target.querySelector('input');
-            if (input.value.trim()) {
-              addTask(input.value.trim());
-              input.value = '';
-            }
-          }}>
+      {/* New Task Form */}
+      {showNewTaskForm && !['completed', 'trash'].includes(listType) && (
+        <div className="task-edit-form" style={{ position: 'relative', top: 'auto', left: 'auto', right: 'auto', margin: '0 40px 20px', border: '1px solid #e5e5e7' }}>
+          <form onSubmit={handleNewTaskSubmit}>
             <div className="form-group">
-              <input 
-                type="text" 
-                placeholder="Add a new task..."
+              <input
+                type="text"
+                value={newTaskData.title || ''}
+                onChange={(e) => setNewTaskData(prev => ({ ...prev, title: e.target.value }))}
+                placeholder="What do you want to do?"
                 className="form-input"
-                style={{ marginBottom: '0' }}
+                required
+                autoFocus
               />
+            </div>
+            <div className="form-group">
+              <textarea
+                value={newTaskData.notes || ''}
+                onChange={(e) => setNewTaskData(prev => ({ ...prev, notes: e.target.value }))}
+                placeholder="Add any additional notes..."
+                rows={3}
+                className="form-input form-textarea"
+              />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+              <div className="form-group">
+                <label className="form-label">When</label>
+                <WhenDatePicker
+                  value={newTaskData.when_date || ''}
+                  onChange={(value) => setNewTaskData(prev => ({ ...prev, when_date: value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Due Date</label>
+                <input
+                  type="date"
+                  value={newTaskData.due_date || ''}
+                  onChange={(e) => setNewTaskData(prev => ({ ...prev, due_date: e.target.value }))}
+                  className="form-input"
+                />
+              </div>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Area</label>
+              <select
+                value={newTaskData.area_id || ''}
+                onChange={(e) => setNewTaskData(prev => ({ ...prev, area_id: e.target.value }))}
+                className="form-input"
+              >
+                <option value="">Choose an area...</option>
+                {areas.map(area => (
+                  <option key={area.id} value={area.id}>{area.name}</option>
+                ))}
+              </select>
+            </div>
+            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+              <button type="submit" className="btn btn-primary">Create Task</button>
+              <button type="button" onClick={() => { setShowNewTaskForm(false); setNewTaskData({ title: '', notes: '', when_date: '', due_date: '', area_id: '' }); }} className="btn btn-secondary">Cancel</button>
             </div>
           </form>
         </div>
       )}
-
+      
       {/* Task Groups */}
       <div className="task-list">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 40px 16px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#1d1d1f' }}>
-            Tasks ({totalTasks})
-          </h3>
-          {listType === 'trash' && totalTasks > 0 && (
+        {listType === 'trash' && totalTasks > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 40px 16px' }}>
             <button
               onClick={emptyTrash}
               className="btn btn-danger"
             >
               🗑️ Empty Trash ({totalTasks})
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {totalTasks === 0 ? (
           <div className="empty-state">
             <div className="empty-state-icon">
@@ -672,10 +798,13 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate })
         ) : (
           Object.entries(taskGroups).map(([areaName, tasks]) => (
             <div key={areaName}>
-              <div className="area-group-header" style={{ padding: '12px 40px' }}>
-                <h3 className={areaName === 'No Area' ? 'no-area' : ''}>
-                  {areaName} ({tasks.length})
+              <div className="area-group-header" style={{ padding: '12px 40px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <h3 className={areaName === 'No Area' ? 'no-area' : ''} style={{ margin: 0 }}>
+                  {areaName}
                 </h3>
+                <span style={{ color: '#86868b', fontSize: '14px', fontWeight: '400' }}>
+                  {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
+                </span>
               </div>
               {tasks.map(task => (
                 <div 
@@ -688,68 +817,77 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate })
                   onDragLeave={handleDragLeave}
                   onDrop={(e) => handleDrop(e, task, tasks)}
                 >
-                  <div className="task-checkbox" 
-                       onClick={() => task.completed ? incompleteTask(task.id) : completeTask(task.id)}>
+                  <div 
+                    className="task-checkbox"
+                    onClick={() => task.completed ? incompleteTask(task.id) : completeTask(task.id)}
+                  >
                   </div>
                   
-                  <div className="task-content">
-                    <div className="task-title">{task.title}</div>
-                    {task.notes && (
-                      <div className="task-meta" style={{ marginTop: '4px', fontSize: '14px' }}>
-                        {task.notes}
-                      </div>
-                    )}
-                    {(task.when_date || task.due_date) && (
-                      <div className="task-meta">
-                        {task.when_date && (
-                          <span className="task-date">When: {task.when_date}</span>
+                  <div 
+                    className="task-content"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      editingTaskId === task.id ? cancelEditing() : startEditingTask(task);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="task-title">{task.title}</div>
+                        {task.notes && (
+                          <div className="task-meta" style={{ marginTop: '4px', fontSize: '14px' }}>
+                            {task.notes}
+                          </div>
                         )}
-                        {task.due_date && (
-                          <span className="task-date">Due: {task.due_date}</span>
+                        {task.when_date && listType !== 'today' && (
+                          <div className="task-meta">
+                            <span 
+                              className="task-when-date"
+                              style={{
+                                color: '#007aff',
+                                fontSize: '12px',
+                                fontWeight: '500'
+                              }}
+                            >
+                              {formatWhenDate(task.when_date)}
+                            </span>
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                  
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-                    {/* Edit button */}
-                    {listType !== 'trash' && (
-                      <button
-                        onClick={() => editingTaskId === task.id ? cancelEditing() : startEditingTask(task)}
-                        className={`btn ${editingTaskId === task.id ? 'btn-secondary' : 'btn-primary'}`}
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        {editingTaskId === task.id ? '✕' : '✏️'}
-                      </button>
-                    )}
-                    {/* Trash/Restore button */}
-                    {listType === 'trash' ? (
-                      <button
-                        onClick={() => restoreTask(task.id)}
-                        className="btn btn-primary"
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        ↶ Restore
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => moveToTrash(task.id)}
-                        className="btn btn-danger"
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        🗑
-                      </button>
-                    )}
-                    {/* Delete button (only in trash) */}
-                    {listType === 'trash' && (
-                      <button
-                        onClick={() => deleteTask(task.id)}
-                        className="btn btn-danger"
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        ✕
-                      </button>
-                    )}
+                      
+                      {/* Due date flag */}
+                      {task.due_date && !task.completed && (() => {
+                        const dueDateStatus = getDueDateStatus(task.due_date);
+                        return dueDateStatus && (
+                          <div 
+                            className="due-date-flag"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              marginLeft: '12px',
+                              flexShrink: 0,
+                              backgroundColor: 'rgba(255, 59, 48, 0.1)',
+                              borderRadius: '12px',
+                              padding: '4px 8px'
+                            }}
+                          >
+                            <span style={{ color: '#ff3b30', fontSize: '14px' }}>🚩</span>
+                            <span 
+                              className={`due-date-text ${dueDateStatus.status}`}
+                              style={{
+                                fontSize: '12px',
+                                fontWeight: '500',
+                                color: dueDateStatus.status === 'overdue' ? '#ff3b30' : 
+                                       dueDateStatus.status === 'today' ? '#ff9500' : '#86868b'
+                              }}
+                            >
+                              {dueDateStatus.text}
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </div>
                   
                   {/* Inline edit form */}
@@ -1137,11 +1275,12 @@ const UserInfo = ({ user }) => {
 };
 
 // Sidebar component with simple navigation
-const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
+const Sidebar = ({ user, currentPage, onNavigate, counts, onRefresh }) => {
   const [areas, setAreas] = useState([]);
   const [showAreaForm, setShowAreaForm] = useState(false);
   const [newAreaName, setNewAreaName] = useState('');
   const [notification, setNotification] = useState(null);
+  const [quickTaskTitle, setQuickTaskTitle] = useState('');
 
   useEffect(() => {
     loadAreas();
@@ -1184,6 +1323,7 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
         setNewAreaName('');
         setShowAreaForm(false);
         await loadAreas();
+        onRefresh();
       } else {
         throw new Error(response.message || 'Failed to create area');
       }
@@ -1201,6 +1341,7 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
       if (response.success) {
         showNotification('Area deleted successfully!');
         await loadAreas();
+        onRefresh();
       } else {
         throw new Error(response.message || 'Failed to delete area');
       }
@@ -1210,15 +1351,45 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
     }
   };
 
-  const navItems = [
-    { key: 'today', label: 'Today', count: counts?.today || 0 },
-    { key: 'upcoming', label: 'Upcoming', count: counts?.upcoming || 0 },
-    { key: 'anytime', label: 'Anytime', count: counts?.anytime || 0 },
-    { key: 'someday', label: 'Someday', count: counts?.someday || 0 },
-    { key: 'search', label: '🔍 Search', count: null },
-    { key: 'completed', label: 'Logbook', count: counts?.completed || 0 },
-    { key: 'trash', label: 'Trash', count: counts?.trash || 0 }
-  ];
+  const quickAddTask = async (e) => {
+    e.preventDefault();
+    if (!quickTaskTitle.trim()) return;
+
+    try {
+      const response = await ApiService.post('/api/tasks', {
+        task: { title: quickTaskTitle.trim() }
+      });
+      
+      if (response.success) {
+        showNotification('Task added to Anytime!');
+        setQuickTaskTitle('');
+        // Navigate to anytime to show the new task
+        onNavigate('anytime');
+        onRefresh();
+      } else {
+        throw new Error(response.message || 'Failed to add task');
+      }
+    } catch (err) {
+      showNotification(err.message, 'error');
+      console.error('Failed to add task:', err);
+    }
+  };
+
+  // Generate a consistent color for each area based on its name
+  const getAreaColor = (areaName) => {
+    const colors = [
+      '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7',
+      '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9',
+      '#F8C471', '#82E0AA', '#F1948A', '#85C1E9', '#D7BDE2'
+    ];
+    
+    // Simple hash function to get consistent color for area name
+    let hash = 0;
+    for (let i = 0; i < areaName.length; i++) {
+      hash = areaName.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return colors[Math.abs(hash) % colors.length];
+  };
 
   return (
     <div className="sidebar">
@@ -1235,18 +1406,65 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
         </a>
       </div>
       
+      {/* Quick Add Task */}
+      <div className="sidebar-quick-add">
+        <form onSubmit={quickAddTask}>
+          <div className="form-group" style={{ marginBottom: '0' }}>
+            <input
+              type="text"
+              placeholder="Quick add to Today..."
+              value={quickTaskTitle}
+              onChange={(e) => setQuickTaskTitle(e.target.value)}
+              className="form-input"
+            />
+          </div>
+        </form>
+      </div>
+      
       <nav className="sidebar-nav">
         {/* Smart Lists Navigation */}
         <div className="nav-section">
           <h3>Smart Lists</h3>
           <ul>
-            {navItems.map(item => (
+            {[
+              { key: 'today', label: 'Today', icon: '📅', count: counts?.today || 0 },
+              { key: 'upcoming', label: 'Upcoming', icon: '📆', count: counts?.upcoming || 0 },
+              { key: 'anytime', label: 'Anytime', icon: '📝', count: counts?.anytime || 0 },
+              { key: 'someday', label: 'Someday', icon: '🌙', count: counts?.someday || 0 }
+            ].map(item => (
               <li key={item.key}>
                 <a 
                   href="#"
                   onClick={(e) => { e.preventDefault(); onNavigate(item.key); }}
                   className={`nav-link ${currentPage === item.key ? 'active' : ''}`}
                 >
+                  <span className="nav-icon">{item.icon}</span>
+                  <span className="nav-text">{item.label}</span>
+                  {item.count !== null ? (
+                    <span className="nav-count">{item.count}</span>
+                  ) : (
+                    <span className="nav-dash">—</span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Logbook and Trash Section */}
+        <div className="nav-section">
+          <ul>
+            {[
+              { key: 'completed', label: 'Logbook', icon: '📖', count: counts?.completed || 0 },
+              { key: 'trash', label: 'Trash', icon: '🗑️', count: counts?.trash || 0 }
+            ].map(item => (
+              <li key={item.key}>
+                <a 
+                  href="#"
+                  onClick={(e) => { e.preventDefault(); onNavigate(item.key); }}
+                  className={`nav-link ${currentPage === item.key ? 'active' : ''}`}
+                >
+                  <span className="nav-icon">{item.icon}</span>
                   <span className="nav-text">{item.label}</span>
                   {item.count !== null ? (
                     <span className="nav-count">{item.count}</span>
@@ -1307,29 +1525,25 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
           <ul>
             {areas.map(area => (
               <li key={area.id}>
-                <div style={{ 
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '8px 24px'
-                }}>
-                  <a
-                    href="#"
-                    onClick={(e) => { e.preventDefault(); onNavigate(`area-${area.id}`); }}
-                    className={`nav-link ${currentPage === `area-${area.id}` ? 'active' : ''}`}
-                    style={{ flex: 1, padding: 0 }}
-                  >
-                    <span className="nav-text">{area.name}</span>
-                    <span className="nav-count">{area.active_tasks_count || 0}</span>
-                  </a>
-                  <button
-                    onClick={() => deleteArea(area.id, area.name)}
-                    className="btn btn-danger"
-                    style={{ fontSize: '10px', padding: '2px 6px', marginLeft: '8px' }}
-                  >
-                    ✕
-                  </button>
-                </div>
+                <a
+                  href="#"
+                  onClick={(e) => { e.preventDefault(); onNavigate(`area-${area.id}`); }}
+                  className={`nav-link ${currentPage === `area-${area.id}` ? 'active' : ''}`}
+                >
+                  <span className="nav-icon">
+                    <span 
+                      style={{
+                        display: 'inline-block',
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: area.color || '#007aff'
+                      }}
+                    />
+                  </span>
+                  <span className="nav-text">{area.name}</span>
+                  <span className="nav-count">{area.active_tasks_count || 0}</span>
+                </a>
               </li>
             ))}
           </ul>
@@ -1349,12 +1563,7 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
           <input type="hidden" name="authenticity_token" value={document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')} />
           <button 
             type="submit"
-            className="btn btn-secondary"
-            style={{ 
-              width: '100%',
-              fontSize: '13px',
-              padding: '8px 16px'
-            }}
+            className="btn btn-secondary sign-out-btn"
             onMouseEnter={(e) => {
               e.target.style.backgroundColor = '#007aff';
               e.target.style.color = 'white';
@@ -1372,22 +1581,19 @@ const Sidebar = ({ user, currentPage, onNavigate, counts }) => {
   );
 };
 
-// Area Page Component for individual areas
-const AreaPage = ({ areaId, user, csrfToken, onNavigate, onCountsUpdate }) => {
+// LogbookPage Component
+const LogbookPage = ({ user, csrfToken, onNavigate, onCountsUpdate, refreshTrigger }) => {
   const [taskGroups, setTaskGroups] = useState({});
-  const [areaInfo, setAreaInfo] = useState(null);
   const [areas, setAreas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [listName, setListName] = useState('');
   const [notification, setNotification] = useState(null);
-  const [editingTaskId, setEditingTaskId] = useState(null);
-  const [editFormData, setEditFormData] = useState({});
-  const [dragOverTaskId, setDragOverTaskId] = useState(null);
 
   useEffect(() => {
-    loadAreaTasks();
+    loadTasks();
     loadAreas();
-  }, [areaId]);
+  }, [refreshTrigger]);
 
   // Auto-dismiss notifications
   useEffect(() => {
@@ -1412,518 +1618,7 @@ const AreaPage = ({ areaId, user, csrfToken, onNavigate, onCountsUpdate }) => {
     }
   };
 
-  const loadAreaTasks = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await ApiService.get(`/api/areas/${areaId}/tasks`);
-      
-      if (response.success) {
-        setTaskGroups(response.data.task_groups || {});
-        setAreaInfo(response.data.current_area);
-        
-        // Update sidebar counts
-        if (response.data.counts && onCountsUpdate) {
-          onCountsUpdate(response.data.counts);
-        }
-      } else {
-        throw new Error(response.message || 'Failed to load area tasks');
-      }
-    } catch (err) {
-      setError(err.message);
-      console.error('Failed to load area tasks:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const addTask = async (title) => {
-    try {
-      const response = await ApiService.post('/api/tasks', {
-        task: { title, area_id: areaId }
-      });
-      
-      if (response.success) {
-        showNotification('Task created successfully!');
-        await loadAreaTasks();
-      } else {
-        throw new Error(response.message || 'Failed to add task');
-      }
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to add task:', err);
-    }
-  };
-
-  const completeTask = async (taskId) => {
-    try {
-      const response = await ApiService.patch(`/api/tasks/${taskId}/complete`);
-      if (response.success) {
-        showNotification('Task completed!');
-        await loadAreaTasks();
-      } else {
-        throw new Error(response.message || 'Failed to complete task');
-      }
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to complete task:', err);
-    }
-  };
-
-  const incompleteTask = async (taskId) => {
-    try {
-      const response = await ApiService.patch(`/api/tasks/${taskId}/incomplete`);
-      if (response.success) {
-        showNotification('Task marked as incomplete!');
-        await loadAreaTasks();
-      } else {
-        throw new Error(response.message || 'Failed to mark task as incomplete');
-      }
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to mark task as incomplete:', err);
-    }
-  };
-
-  const moveToTrash = async (taskId) => {
-    try {
-      const response = await ApiService.patch(`/api/tasks/${taskId}/move_to_trash`);
-      if (response.success) {
-        showNotification('Task moved to trash!');
-        await loadAreaTasks();
-        if (response.data?.counts) {
-          onCountsUpdate(response.data.counts);
-        }
-      } else {
-        throw new Error(response.message || 'Failed to move task to trash');
-      }
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to move task to trash:', err);
-    }
-  };
-
-  const updateTask = async (taskId, taskData) => {
-    try {
-      const response = await ApiService.patch(`/api/tasks/${taskId}`, { task: taskData });
-      if (response.success) {
-        showNotification('Task updated successfully!');
-        setEditingTaskId(null);
-        setEditFormData({});
-        await loadAreaTasks();
-        if (response.data?.counts) {
-          onCountsUpdate(response.data.counts);
-        }
-      } else {
-        throw new Error(response.message || 'Failed to update task');
-      }
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to update task:', err);
-    }
-  };
-
-  const startEditingTask = (task) => {
-    setEditingTaskId(task.id);
-    setEditFormData({
-      title: task.title || '',
-      notes: task.notes || '',
-      when_date: task.when_date || '',
-      due_date: task.due_date || '',
-      area_id: task.area_id || ''
-    });
-  };
-
-  const cancelEditing = () => {
-    setEditingTaskId(null);
-    setEditFormData({});
-  };
-
-  const handleEditFormChange = (field, value) => {
-    setEditFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleEditFormSubmit = (e) => {
-    e.preventDefault();
-    if (!editFormData.title?.trim()) return;
-    updateTask(editingTaskId, editFormData);
-  };
-
-  // Drag and drop functionality
-  const handleTaskReorder = async (draggedTaskId, targetTaskId, tasks) => {
-    try {
-      const draggedIndex = tasks.findIndex(t => t.id === draggedTaskId);
-      const targetIndex = tasks.findIndex(t => t.id === targetTaskId);
-      
-      if (draggedIndex === -1 || targetIndex === -1) return;
-      
-      const reorderedTasks = [...tasks];
-      const [draggedTask] = reorderedTasks.splice(draggedIndex, 1);
-      reorderedTasks.splice(targetIndex, 0, draggedTask);
-      
-      const taskPositions = reorderedTasks.map((task, index) => ({
-        id: task.id,
-        position: index + 1
-      }));
-      
-      // Optimistically update UI
-      const newTaskGroups = { ...taskGroups };
-      Object.keys(newTaskGroups).forEach(areaName => {
-        if (newTaskGroups[areaName].some(t => t.id === draggedTaskId)) {
-          newTaskGroups[areaName] = reorderedTasks;
-        }
-      });
-      setTaskGroups(newTaskGroups);
-      
-      const response = await ApiService.patch('/api/tasks/update_positions', {
-        task_positions: taskPositions
-      });
-      
-      if (!response.success) {
-        await loadAreaTasks();
-        throw new Error(response.message || 'Failed to update positions');
-      }
-      
-      showNotification('Tasks reordered successfully!');
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to reorder tasks:', err);
-      await loadAreaTasks();
-    }
-  };
-
-  const handleDragStart = (e, task) => {
-    e.dataTransfer.setData('text/plain', task.id.toString());
-    e.dataTransfer.effectAllowed = 'move';
-    e.currentTarget.style.opacity = '0.5';
-    e.currentTarget.style.transform = 'rotate(2deg)';
-  };
-
-  const handleDragEnd = (e) => {
-    e.currentTarget.style.opacity = '1';
-    e.currentTarget.style.transform = 'none';
-    setDragOverTaskId(null);
-  };
-
-  const handleDragOver = (e, taskId) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    setDragOverTaskId(taskId);
-  };
-
-  const handleDragLeave = (e) => {
-    if (!e.currentTarget.contains(e.relatedTarget)) {
-      setDragOverTaskId(null);
-    }
-  };
-
-  const handleDrop = (e, targetTask, tasks) => {
-    e.preventDefault();
-    const draggedTaskId = parseInt(e.dataTransfer.getData('text/plain'));
-    
-    if (draggedTaskId !== targetTask.id) {
-      handleTaskReorder(draggedTaskId, targetTask.id, tasks);
-    }
-    
-    setDragOverTaskId(null);
-  };
-
-  // Flatten all tasks from all groups for area view
-  const allTasks = Object.values(taskGroups).flat();
-  const totalTasks = allTasks.length;
-
-  if (loading) {
-    return (
-      <div>
-        <h1>Loading Area...</h1>
-        <p>Loading tasks...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div>
-        <h1>Error Loading Area</h1>
-        <div style={{ color: 'red', padding: '10px', backgroundColor: '#fee' }}>
-          <p>Error: {error}</p>
-          <button onClick={loadAreaTasks} style={{ marginTop: '10px', padding: '5px 10px' }}>
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <h1>{areaInfo?.name || 'Area'} Tasks</h1>
-      
-      {/* Notification */}
-      {notification && (
-        <div style={{ 
-          position: 'fixed',
-          top: '20px',
-          right: '20px',
-          padding: '10px 15px',
-          backgroundColor: notification.type === 'error' ? '#ff4444' : '#44aa44',
-          color: 'white',
-          borderRadius: '5px',
-          zIndex: 1000,
-          boxShadow: '0 2px 10px rgba(0,0,0,0.2)'
-        }}>
-          {notification.message}
-        </div>
-      )}
-      
-      {/* Quick Add Form */}
-      <div style={{ marginBottom: '20px', padding: '15px', backgroundColor: '#f9f9f9', borderRadius: '8px' }}>
-        <h3>Add New Task</h3>
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          const input = e.target.querySelector('input');
-          if (input.value.trim()) {
-            addTask(input.value.trim());
-            input.value = '';
-          }
-        }}>
-          <input 
-            type="text" 
-            placeholder="Enter task title..."
-            style={{ width: '300px', padding: '8px', marginRight: '10px' }}
-          />
-          <button 
-            type="submit"
-            style={{ padding: '8px 15px', backgroundColor: '#007AFF', color: 'white', border: 'none', borderRadius: '4px' }}
-          >
-            Add Task
-          </button>
-        </form>
-      </div>
-
-      {/* Tasks List */}
-      <div>
-        <h3>Tasks ({totalTasks})</h3>
-        {totalTasks === 0 ? (
-          <p style={{ fontStyle: 'italic', color: '#666' }}>No tasks found in this area</p>
-        ) : (
-          Object.entries(taskGroups).map(([areaName, tasks]) => (
-            <div key={areaName}>
-              <div className="area-group-header" style={{ padding: '12px 40px' }}>
-                <h3 className={areaName === 'No Area' ? 'no-area' : ''}>
-                  {areaName} ({tasks.length})
-                </h3>
-              </div>
-              {tasks.map(task => (
-                <div 
-                  key={task.id}
-                  className={`task-item ${task.completed ? 'completed' : ''} ${dragOverTaskId === task.id ? 'area-drop-target drag-over' : ''}`}
-                  draggable={true}
-                  onDragStart={(e) => handleDragStart(e, task)}
-                  onDragEnd={handleDragEnd}
-                  onDragOver={(e) => handleDragOver(e, task.id)}
-                  onDragLeave={handleDragLeave}
-                  onDrop={(e) => handleDrop(e, task, tasks)}
-                >
-                  <div className="task-checkbox" 
-                       onClick={() => task.completed ? incompleteTask(task.id) : completeTask(task.id)}>
-                  </div>
-                  
-                  <div className="task-content">
-                    <div className="task-title">{task.title}</div>
-                    {task.notes && (
-                      <div className="task-meta" style={{ marginTop: '4px', fontSize: '14px' }}>
-                        {task.notes}
-                      </div>
-                    )}
-                    {(task.when_date || task.due_date) && (
-                      <div className="task-meta">
-                        {task.when_date && (
-                          <span className="task-date">When: {task.when_date}</span>
-                        )}
-                        {task.due_date && (
-                          <span className="task-date">Due: {task.due_date}</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-                    {/* Edit button */}
-                    {listType !== 'trash' && (
-                      <button
-                        onClick={() => editingTaskId === task.id ? cancelEditing() : startEditingTask(task)}
-                        className={`btn ${editingTaskId === task.id ? 'btn-secondary' : 'btn-primary'}`}
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        {editingTaskId === task.id ? '✕' : '✏️'}
-                      </button>
-                    )}
-                    {/* Trash/Restore button */}
-                    {listType === 'trash' ? (
-                      <button
-                        onClick={() => restoreTask(task.id)}
-                        className="btn btn-primary"
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        ↶ Restore
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => moveToTrash(task.id)}
-                        className="btn btn-danger"
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        🗑
-                      </button>
-                    )}
-                    {/* Delete button (only in trash) */}
-                    {listType === 'trash' && (
-                      <button
-                        onClick={() => deleteTask(task.id)}
-                        className="btn btn-danger"
-                        style={{ fontSize: '12px', padding: '4px 8px' }}
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                  
-                  {/* Inline edit form */}
-                  {editingTaskId === task.id && (
-                    <div style={{ 
-                      position: 'absolute',
-                      top: '100%',
-                      left: '0',
-                      right: '0',
-                      backgroundColor: '#ffffff',
-                      border: '1px solid #e5e5e7',
-                      borderTop: 'none',
-                      padding: '20px',
-                      zIndex: 10
-                    }}>
-                      <form onSubmit={handleEditFormSubmit}>
-                        <div className="form-group">
-                          <input
-                            type="text"
-                            value={editFormData.title || ''}
-                            onChange={(e) => handleEditFormChange('title', e.target.value)}
-                            placeholder="What do you want to do?"
-                            className="form-input"
-                            required
-                            autoFocus
-                          />
-                        </div>
-                        <div className="form-group">
-                          <textarea
-                            value={editFormData.notes || ''}
-                            onChange={(e) => handleEditFormChange('notes', e.target.value)}
-                            placeholder="Add any additional notes..."
-                            rows={3}
-                            className="form-input form-textarea"
-                          />
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                          <div className="form-group">
-                            <label className="form-label">When</label>
-                            <WhenDatePicker
-                              value={editFormData.when_date || ''}
-                              onChange={(value) => handleEditFormChange('when_date', value)}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label className="form-label">Due Date</label>
-                            <input
-                              type="date"
-                              value={editFormData.due_date || ''}
-                              onChange={(e) => handleEditFormChange('due_date', e.target.value)}
-                              className="form-input"
-                            />
-                          </div>
-                        </div>
-                        <div className="form-group">
-                          <label className="form-label">Area</label>
-                          <select
-                            value={editFormData.area_id || ''}
-                            onChange={(e) => handleEditFormChange('area_id', e.target.value)}
-                            className="form-input"
-                          >
-                            <option value="">Choose an area...</option>
-                            {areas.map(area => (
-                              <option key={area.id} value={area.id}>{area.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                          <button type="submit" className="btn btn-primary">Save</button>
-                          <button type="button" onClick={cancelEditing} className="btn btn-secondary">Cancel</button>
-                          <button
-                            type="button"
-                            onClick={() => moveToTrash(task.id)}
-                            className="btn btn-danger"
-                            style={{ marginLeft: 'auto' }}
-                          >
-                            🗑️ Delete
-                          </button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Area Info */}
-      <div style={{ marginTop: '30px', padding: '15px', backgroundColor: '#f0f8ff', borderRadius: '8px' }}>
-        <h3>Area Info:</h3>
-        <p>Area: {areaInfo?.name || 'Unknown'}</p>
-        <p>Tasks in this area: {totalTasks}</p>
-        <p>💡 Tip: Completed tasks will appear in the "Logbook" list in the sidebar</p>
-      </div>
-    </div>
-  );
-};
-
-// Logbook Page Component for viewing completed tasks
-const LogbookPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
-  const [taskGroups, setTaskGroups] = useState({});
-  const [areas, setAreas] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [notification, setNotification] = useState(null);
-
-  useEffect(() => {
-    loadCompletedTasks();
-    loadAreas();
-  }, []);
-
-  // Auto-dismiss notifications
-  useEffect(() => {
-    if (notification) {
-      const timer = setTimeout(() => setNotification(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [notification]);
-
-  const showNotification = (message, type = 'success') => {
-    setNotification({ message, type });
-  };
-
-  const loadAreas = async () => {
-    try {
-      const response = await ApiService.get('/api/areas');
-      if (response.success) {
-        setAreas(response.data.areas || []);
-      }
-    } catch (err) {
-      console.error('Failed to load areas:', err);
-    }
-  };
-
-  const loadCompletedTasks = async () => {
+  const loadTasks = async () => {
     try {
       setLoading(true);
       setError(null);
@@ -1932,17 +1627,18 @@ const LogbookPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
       if (response.success) {
         const taskGroups = response.data.task_groups || {};
         setTaskGroups(taskGroups);
+        setListName(response.data.list_name || 'Logbook');
         
         // Update sidebar counts
         if (response.data.counts && onCountsUpdate) {
           onCountsUpdate(response.data.counts);
         }
       } else {
-        throw new Error(response.message || 'Failed to load completed tasks');
+        throw new Error(response.message || 'Failed to load tasks');
       }
     } catch (err) {
       setError(err.message);
-      console.error('Failed to load completed tasks:', err);
+      console.error('Failed to load tasks:', err);
     } finally {
       setLoading(false);
     }
@@ -1953,10 +1649,7 @@ const LogbookPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
       const response = await ApiService.patch(`/api/tasks/${taskId}/incomplete`);
       if (response.success) {
         showNotification('Task marked as incomplete!');
-        await loadCompletedTasks();
-        if (response.data?.counts) {
-          onCountsUpdate(response.data.counts);
-        }
+        await loadTasks();
       } else {
         throw new Error(response.message || 'Failed to mark task as incomplete');
       }
@@ -1967,16 +1660,13 @@ const LogbookPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
   };
 
   const deleteTask = async (taskId) => {
-    if (!confirm('Are you sure you want to permanently delete this completed task?')) return;
+    if (!confirm('Are you sure you want to delete this task?')) return;
     
     try {
       const response = await ApiService.delete(`/api/tasks/${taskId}`);
       if (response.success) {
-        showNotification('Task deleted permanently!');
-        await loadCompletedTasks();
-        if (response.data?.counts) {
-          onCountsUpdate(response.data.counts);
-        }
+        showNotification('Task deleted!');
+        await loadTasks();
       } else {
         throw new Error(response.message || 'Failed to delete task');
       }
@@ -1986,235 +1676,173 @@ const LogbookPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
     }
   };
 
-  const formatCompletedDate = (completedAt) => {
-    if (!completedAt) return '';
-    const date = new Date(completedAt);
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    
-    if (date.toDateString() === today.toDateString()) {
-      return `Today at ${date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-    } else if (date.toDateString() === yesterday.toDateString()) {
-      return `Yesterday at ${date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-    } else {
-      return date.toLocaleDateString('en-US', { 
-        month: 'short', 
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit'
-      });
-    }
-  };
-
-  const totalTasks = Object.values(taskGroups).reduce((total, tasks) => total + tasks.length, 0);
-
   if (loading) {
     return (
-      <div>
-        <h1>Logbook</h1>
-        <p>Loading completed tasks...</p>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100%',
+        fontSize: '16px',
+        color: '#86868b'
+      }}>
+        Loading...
       </div>
     );
   }
 
   if (error) {
     return (
-      <div>
-        <h1>Logbook</h1>
-        <div style={{ color: 'red', padding: '10px', backgroundColor: '#fee' }}>
-          <p>Error: {error}</p>
-          <button onClick={loadCompletedTasks} style={{ marginTop: '10px', padding: '5px 10px' }}>
-            Retry
-          </button>
-        </div>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100%',
+        fontSize: '16px',
+        color: '#ff3b30'
+      }}>
+        Error: {error}
       </div>
     );
   }
 
   return (
-    <div>
-      <h1>Logbook</h1>
-      <p style={{ color: '#666', marginBottom: '20px' }}>
-        Your completed tasks - a record of your accomplishments! 🎉
-      </p>
-      
+    <div className="task-list-container">
       {/* Notification */}
       {notification && (
-        <div style={{ 
-          position: 'fixed',
-          top: '20px',
-          right: '20px',
-          padding: '10px 15px',
-          backgroundColor: notification.type === 'error' ? '#ff4444' : '#44aa44',
-          color: 'white',
-          borderRadius: '5px',
-          zIndex: 1000,
-          boxShadow: '0 2px 10px rgba(0,0,0,0.2)'
-        }}>
+        <div className={`notification ${notification.type}`}>
           {notification.message}
         </div>
       )}
 
-      {/* Completed Tasks */}
-      <div>
-        <h3>Completed Tasks ({totalTasks})</h3>
-        {totalTasks === 0 ? (
-          <div style={{ 
-            textAlign: 'center', 
-            padding: '40px', 
-            backgroundColor: '#f9f9f9', 
-            borderRadius: '8px',
-            color: '#666'
-          }}>
-            <p style={{ fontSize: '1.2em', marginBottom: '10px' }}>No completed tasks yet</p>
-            <p>Complete some tasks to see them here in your logbook!</p>
+      {/* Content header */}
+      <div className="content-header">
+        <div>
+          <h1 className="content-title">{listName}</h1>
+          <p className="content-subtitle">Completed tasks</p>
+        </div>
+      </div>
+
+      {/* Task Groups */}
+      <div className="task-groups">
+        {Object.keys(taskGroups).length === 0 ? (
+          <div className="empty-state">
+            <p>No completed tasks yet.</p>
           </div>
         ) : (
-          Object.entries(taskGroups).map(([areaName, tasks]) => (
-            <div key={areaName} style={{ marginBottom: '30px' }}>
-              <h4 style={{ 
-                color: '#333', 
-                borderBottom: '1px solid #ddd', 
-                paddingBottom: '5px',
-                marginBottom: '15px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px'
-              }}>
-                <span>{areaName} ({tasks.length})</span>
-                <span style={{ fontSize: '0.8em', color: '#999' }}>✓ Completed</span>
-              </h4>
-              <ul style={{ listStyle: 'none', padding: 0 }}>
-                {tasks.map(task => (
-                  <li 
-                    key={task.id}
-                    style={{ 
-                      padding: '15px', 
-                      marginBottom: '10px', 
-                      backgroundColor: '#f8fff8', 
-                      border: '1px solid #d4edda',
-                      borderRadius: '6px',
-                      borderLeft: '4px solid #28a745'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
-                          <span style={{ color: '#28a745', fontSize: '1.2em' }}>✓</span>
-                          <strong style={{ textDecoration: 'line-through', color: '#666' }}>
-                            {task.title}
-                          </strong>
-                        </div>
-                        {task.notes && (
-                          <p style={{ margin: '8px 0 8px 28px', color: '#666', fontSize: '0.9em', fontStyle: 'italic' }}>
-                            {task.notes}
-                          </p>
+          Object.entries(taskGroups).map(([groupName, tasks]) => (
+            <div key={groupName} className="task-group">
+              <div className="task-group-header">
+                <span className="task-group-name">{groupName}</span>
+                <span className="task-group-count">{tasks.length} tasks</span>
+              </div>
+              
+              {tasks.map(task => (
+                <div key={task.id} className="task-item completed">
+                  <div className="task-content">
+                    <div className="task-main">
+                      <div className="task-title">{task.title}</div>
+                      {task.notes && (
+                        <div className="task-notes">{task.notes}</div>
+                      )}
+                      <div className="task-meta">
+                        {task.area && (
+                          <span className="task-area">
+                            <span 
+                              className="area-color" 
+                              style={{ backgroundColor: task.area.color || '#007aff' }}
+                            />
+                            {task.area.name}
+                          </span>
                         )}
-                        <div style={{ marginLeft: '28px', fontSize: '0.8em', color: '#888' }}>
-                          <div style={{ marginBottom: '4px' }}>
-                            <strong>Completed:</strong> {formatCompletedDate(task.completed_at)}
-                          </div>
-                          {(task.when_date || task.due_date) && (
-                            <div>
-                              {task.when_date && (
-                                <span style={{ marginRight: '15px' }}>
-                                  <strong>Was scheduled:</strong> {task.when_date}
-                                </span>
-                              )}
-                              {task.due_date && (
-                                <span>
-                                  <strong>Was due:</strong> {task.due_date}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '5px', marginLeft: '15px' }}>
-                        {/* Restore button */}
-                        <button
-                          onClick={() => incompleteTask(task.id)}
-                          style={{ 
-                            padding: '6px 12px', 
-                            fontSize: '0.8em', 
-                            backgroundColor: '#ffc107', 
-                            color: '#212529', 
-                            border: 'none', 
-                            borderRadius: '4px',
-                            cursor: 'pointer',
-                            fontWeight: '500'
-                          }}
-                          title="Mark as incomplete and move back to active tasks"
-                        >
-                          ↶ Restore
-                        </button>
-                        {/* Delete button */}
-                        <button
-                          onClick={() => deleteTask(task.id)}
-                          style={{ 
-                            padding: '6px 12px', 
-                            fontSize: '0.8em', 
-                            backgroundColor: '#dc3545', 
-                            color: 'white', 
-                            border: 'none', 
-                            borderRadius: '4px',
-                            cursor: 'pointer',
-                            fontWeight: '500'
-                          }}
-                          title="Permanently delete this completed task"
-                        >
-                          🗑️ Delete
-                        </button>
+                        {task.completed_at && (
+                          <span className="task-completed-date">
+                            Completed {new Date(task.completed_at).toLocaleDateString()}
+                          </span>
+                        )}
                       </div>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  </div>
+                  
+                  <div className="task-actions">
+                    <button
+                      onClick={() => incompleteTask(task.id)}
+                      className="btn btn-secondary btn-sm"
+                      title="Mark as incomplete"
+                    >
+                      ↶
+                    </button>
+                    <button
+                      onClick={() => deleteTask(task.id)}
+                      className="btn btn-danger btn-sm"
+                      title="Delete task"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           ))
         )}
-      </div>
-
-      {/* Logbook Info */}
-      <div style={{ marginTop: '30px', padding: '15px', backgroundColor: '#e8f5e8', borderRadius: '8px', border: '1px solid #d4edda' }}>
-        <h3 style={{ color: '#155724', marginTop: 0 }}>📊 Logbook Stats</h3>
-        <p style={{ color: '#155724' }}>Total completed tasks: <strong>{totalTasks}</strong></p>
-        <p style={{ color: '#155724' }}>Areas with completed tasks: <strong>{Object.keys(taskGroups).length}</strong></p>
-        <p style={{ color: '#666', fontSize: '0.9em', marginBottom: 0 }}>
-          💡 Tip: Use "Restore" to move a task back to your active lists, or "Delete" to permanently remove it from your logbook.
-        </p>
       </div>
     </div>
   );
 };
 
-// Search Page Component for filtering tasks across all lists
-const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [allTasks, setAllTasks] = useState([]);
+// AreaPage Component
+const AreaPage = ({ areaId, user, csrfToken, onNavigate, onCountsUpdate, refreshTrigger }) => {
+  const [taskGroups, setTaskGroups] = useState({});
   const [areas, setAreas] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searching, setSearching] = useState(false);
   const [error, setError] = useState(null);
+  const [listName, setListName] = useState('');
+  const [currentArea, setCurrentArea] = useState(null);
   const [notification, setNotification] = useState(null);
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [editFormData, setEditFormData] = useState({});
+  const [dragOverTaskId, setDragOverTaskId] = useState(null);
+  const [showNewTaskForm, setShowNewTaskForm] = useState(false);
+  const [newTaskData, setNewTaskData] = useState({
+    title: '',
+    notes: '',
+    when_date: '',
+    due_date: '',
+    area_id: areaId
+  });
+
+  // Helper function to get due date status
+  const getDueDateStatus = (dueDate) => {
+    if (!dueDate) return null;
+    
+    const due = new Date(dueDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    due.setHours(0, 0, 0, 0);
+    
+    const diffTime = due - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) return { status: 'overdue', text: 'Overdue' };
+    if (diffDays === 0) return { status: 'today', text: 'Due today' };
+    if (diffDays === 1) return { status: 'tomorrow', text: 'Due tomorrow' };
+    return { status: 'future', text: `${diffDays} days` };
+  };
+
+  // Helper function to format when date
+  const formatWhenDate = (whenDate) => {
+    if (!whenDate) return null;
+    const date = new Date(whenDate + 'T00:00:00');
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: '2-digit' 
+    });
+  };
 
   useEffect(() => {
-    loadAllTasks();
+    loadTasks();
     loadAreas();
-  }, []);
-
-  // Search when query changes
-  useEffect(() => {
-    if (searchQuery.trim()) {
-      performSearch(searchQuery);
-    } else {
-      setSearchResults([]);
-    }
-  }, [searchQuery, allTasks]);
+  }, [areaId, refreshTrigger]);
 
   // Auto-dismiss notifications
   useEffect(() => {
@@ -2239,133 +1867,60 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
     }
   };
 
-  const loadAllTasks = async () => {
+  const loadTasks = async () => {
     try {
       setLoading(true);
       setError(null);
+      const response = await ApiService.get(`/api/areas/${areaId}/tasks`);
       
-      // Load tasks from all smart lists
-      const endpoints = ['today', 'upcoming', 'anytime', 'someday', 'completed', 'trash'];
-      const allTasksData = [];
-      
-      for (const endpoint of endpoints) {
-        try {
-          const response = await ApiService.get(`/api/tasks/${endpoint}`);
-          if (response.success && response.data.task_groups) {
-            Object.values(response.data.task_groups).forEach(tasks => {
-              tasks.forEach(task => {
-                // Add list type to task for context
-                allTasksData.push({ ...task, list_type: endpoint });
-              });
-            });
-          }
-        } catch (err) {
-          console.warn(`Failed to load ${endpoint} tasks:`, err);
+      if (response.success) {
+        const taskGroups = response.data.task_groups || {};
+        setTaskGroups(taskGroups);
+        setListName(response.data.list_name || 'Area');
+        setCurrentArea(response.data.current_area || null);
+        
+        // Update sidebar counts
+        if (response.data.counts && onCountsUpdate) {
+          onCountsUpdate(response.data.counts);
         }
+      } else {
+        throw new Error(response.message || 'Failed to load tasks');
       }
-      
-      // Load area tasks
-      try {
-        const areasResponse = await ApiService.get('/api/areas');
-        if (areasResponse.success && areasResponse.data.areas) {
-          for (const area of areasResponse.data.areas) {
-            try {
-              const areaTasksResponse = await ApiService.get(`/api/areas/${area.id}/tasks`);
-              if (areaTasksResponse.success && areaTasksResponse.data.task_groups) {
-                Object.values(areaTasksResponse.data.task_groups).forEach(tasks => {
-                  tasks.forEach(task => {
-                    // Only add if not already included from smart lists
-                    if (!allTasksData.find(t => t.id === task.id)) {
-                      allTasksData.push({ ...task, list_type: 'area', area_name: area.name });
-                    }
-                  });
-                });
-              }
-            } catch (err) {
-              console.warn(`Failed to load tasks for area ${area.name}:`, err);
-            }
-          }
-        }
-      } catch (err) {
-        console.warn('Failed to load area tasks:', err);
-      }
-      
-      setAllTasks(allTasksData);
     } catch (err) {
       setError(err.message);
-      console.error('Failed to load tasks for search:', err);
+      console.error('Failed to load tasks:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const performSearch = (query) => {
-    setSearching(true);
-    
-    const searchTerms = query.toLowerCase().trim().split(/\s+/);
-    
-    const results = allTasks.filter(task => {
-      const searchableText = [
-        task.title || '',
-        task.notes || '',
-        task.area_name || '',
-        task.when_date || '',
-        task.due_date || ''
-      ].join(' ').toLowerCase();
-      
-      return searchTerms.every(term => searchableText.includes(term));
-    });
-    
-    // Sort results by relevance (title matches first, then by completion status)
-    results.sort((a, b) => {
-      const aTitle = (a.title || '').toLowerCase();
-      const bTitle = (b.title || '').toLowerCase();
-      const queryLower = query.toLowerCase();
-      
-      const aTitleMatch = aTitle.includes(queryLower);
-      const bTitleMatch = bTitle.includes(queryLower);
-      
-      if (aTitleMatch && !bTitleMatch) return -1;
-      if (!aTitleMatch && bTitleMatch) return 1;
-      
-      // Then by completion status (incomplete first)
-      if (!a.completed && b.completed) return -1;
-      if (a.completed && !b.completed) return 1;
-      
-      return 0;
-    });
-    
-    setSearchResults(results);
-    setSearching(false);
-  };
+  const handleNewTaskSubmit = async (e) => {
+    e.preventDefault();
+    if (!newTaskData.title?.trim()) return;
 
-  const highlightText = (text, query) => {
-    if (!query.trim() || !text) return text;
-    
-    const searchTerms = query.toLowerCase().trim().split(/\s+/);
-    let highlightedText = text;
-    
-    searchTerms.forEach(term => {
-      const regex = new RegExp(`(${term})`, 'gi');
-      highlightedText = highlightedText.replace(regex, '<mark style="background-color: #ffeb3b; padding: 1px 2px;">$1</mark>');
-    });
-    
-    return { __html: highlightedText };
-  };
+    try {
+      const taskData = {
+        title: newTaskData.title.trim(),
+        notes: newTaskData.notes || '',
+        when_date: newTaskData.when_date || null,
+        due_date: newTaskData.due_date || null,
+        area_id: areaId
+      };
 
-  const getTaskListName = (task) => {
-    if (task.list_type === 'area') return task.area_name || 'Unknown Area';
-    
-    const listNames = {
-      today: 'Today',
-      upcoming: 'Upcoming',
-      anytime: 'Anytime',
-      someday: 'Someday',
-      completed: 'Logbook',
-      trash: 'Trash'
-    };
-    
-    return listNames[task.list_type] || task.list_type;
+      const response = await ApiService.post('/api/tasks', { task: taskData });
+      
+      if (response.success) {
+        showNotification('Task created successfully!');
+        setShowNewTaskForm(false);
+        setNewTaskData({ title: '', notes: '', when_date: '', due_date: '', area_id: areaId });
+        await loadTasks();
+      } else {
+        throw new Error(response.message || 'Failed to create task');
+      }
+    } catch (err) {
+      showNotification(err.message, 'error');
+      console.error('Failed to create task:', err);
+    }
   };
 
   const completeTask = async (taskId) => {
@@ -2373,7 +1928,7 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
       const response = await ApiService.patch(`/api/tasks/${taskId}/complete`);
       if (response.success) {
         showNotification('Task completed!');
-        await loadAllTasks();
+        await loadTasks();
       } else {
         throw new Error(response.message || 'Failed to complete task');
       }
@@ -2388,7 +1943,7 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
       const response = await ApiService.patch(`/api/tasks/${taskId}/incomplete`);
       if (response.success) {
         showNotification('Task marked as incomplete!');
-        await loadAllTasks();
+        await loadTasks();
       } else {
         throw new Error(response.message || 'Failed to mark task as incomplete');
       }
@@ -2398,12 +1953,29 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
     }
   };
 
+  const deleteTask = async (taskId) => {
+    if (!confirm('Are you sure you want to delete this task?')) return;
+    
+    try {
+      const response = await ApiService.delete(`/api/tasks/${taskId}`);
+      if (response.success) {
+        showNotification('Task deleted!');
+        await loadTasks();
+      } else {
+        throw new Error(response.message || 'Failed to delete task');
+      }
+    } catch (err) {
+      showNotification(err.message, 'error');
+      console.error('Failed to delete task:', err);
+    }
+  };
+
   const moveToTrash = async (taskId) => {
     try {
       const response = await ApiService.patch(`/api/tasks/${taskId}/move_to_trash`);
       if (response.success) {
         showNotification('Task moved to trash!');
-        await loadAllTasks();
+        await loadTasks();
       } else {
         throw new Error(response.message || 'Failed to move task to trash');
       }
@@ -2413,29 +1985,12 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
     }
   };
 
-  const restoreTask = async (taskId) => {
-    try {
-      const response = await ApiService.patch(`/api/tasks/${taskId}/restore`);
-      if (response.success) {
-        showNotification('Task restored successfully!');
-        await loadAllTasks();
-      } else {
-        throw new Error(response.message || 'Failed to restore task');
-      }
-    } catch (err) {
-      showNotification(err.message, 'error');
-      console.error('Failed to restore task:', err);
-    }
-  };
-
   const updateTask = async (taskId, taskData) => {
     try {
       const response = await ApiService.patch(`/api/tasks/${taskId}`, { task: taskData });
       if (response.success) {
-        showNotification('Task updated successfully!');
-        setEditingTaskId(null);
-        setEditFormData({});
-        await loadAllTasks();
+        showNotification('Task updated!');
+        await loadTasks();
       } else {
         throw new Error(response.message || 'Failed to update task');
       }
@@ -2467,427 +2022,266 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
 
   const handleEditFormSubmit = (e) => {
     e.preventDefault();
-    if (!editFormData.title?.trim()) return;
     updateTask(editingTaskId, editFormData);
   };
 
   if (loading) {
     return (
-      <div>
-        <h1>Search Tasks</h1>
-        <p>Loading tasks for search...</p>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100%',
+        fontSize: '16px',
+        color: '#86868b'
+      }}>
+        Loading...
       </div>
     );
   }
 
   if (error) {
     return (
-      <div>
-        <h1>Search Tasks</h1>
-        <div style={{ color: 'red', padding: '10px', backgroundColor: '#fee' }}>
-          <p>Error: {error}</p>
-          <button onClick={loadAllTasks} style={{ marginTop: '10px', padding: '5px 10px' }}>
-            Retry
-          </button>
-        </div>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100%',
+        fontSize: '16px',
+        color: '#ff3b30'
+      }}>
+        Error: {error}
       </div>
     );
   }
 
   return (
-    <div>
-      <h1>Search Tasks</h1>
-      <p style={{ color: '#666', marginBottom: '20px' }}>
-        Search across all your tasks, notes, and areas 🔍
-      </p>
-      
+    <div className="task-list-container">
       {/* Notification */}
       {notification && (
-        <div style={{ 
-          position: 'fixed',
-          top: '20px',
-          right: '20px',
-          padding: '10px 15px',
-          backgroundColor: notification.type === 'error' ? '#ff4444' : '#44aa44',
-          color: 'white',
-          borderRadius: '5px',
-          zIndex: 1000,
-          boxShadow: '0 2px 10px rgba(0,0,0,0.2)'
-        }}>
+        <div className={`notification ${notification.type}`}>
           {notification.message}
         </div>
       )}
 
-      {/* Search Input */}
-      <div style={{ marginBottom: '30px' }}>
-        <input
-          type="text"
-          placeholder="Search tasks, notes, areas..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          style={{
-            width: '100%',
-            maxWidth: '600px',
-            padding: '15px 20px',
-            fontSize: '16px',
-            border: '2px solid #007AFF',
-            borderRadius: '8px',
-            outline: 'none'
-          }}
-          autoFocus
-        />
-        <p style={{ color: '#666', fontSize: '0.9em', marginTop: '8px' }}>
-          💡 Tip: Search by task title, notes, area name, or dates. Use multiple words to narrow results.
-        </p>
+      {/* Content header */}
+      <div className="content-header">
+        <div>
+          <h1 className="content-title">{listName}</h1>
+          <p className="content-subtitle">
+            {Object.values(taskGroups).flat().filter(task => !task.completed_at).length} active tasks
+          </p>
+        </div>
+        <button
+          onClick={() => setShowNewTaskForm(!showNewTaskForm)}
+          className="btn btn-primary"
+        >
+          {showNewTaskForm ? 'Cancel' : 'New task'}
+        </button>
       </div>
 
-      {/* Search Results */}
-      <div>
-        {!searchQuery.trim() ? (
-          <div style={{ 
-            textAlign: 'center', 
-            padding: '40px', 
-            backgroundColor: '#f9f9f9', 
-            borderRadius: '8px',
-            color: '#666'
-          }}>
-            <p style={{ fontSize: '1.2em', marginBottom: '10px' }}>Start typing to search</p>
-            <p>Search across {allTasks.length} tasks in all your lists and areas</p>
-          </div>
-        ) : searching ? (
-          <p>Searching...</p>
-        ) : searchResults.length === 0 ? (
-          <div style={{ 
-            textAlign: 'center', 
-            padding: '40px', 
-            backgroundColor: '#fff3cd', 
-            borderRadius: '8px',
-            color: '#856404',
-            border: '1px solid #ffeaa7'
-          }}>
-            <p style={{ fontSize: '1.2em', marginBottom: '10px' }}>No tasks found</p>
-            <p>Try different search terms or check your spelling</p>
+      {/* New Task Form */}
+      {showNewTaskForm && (
+        <div className="new-task-form">
+          <form onSubmit={handleNewTaskSubmit}>
+            <div className="form-group">
+              <input
+                type="text"
+                placeholder="Task title..."
+                value={newTaskData.title}
+                onChange={(e) => setNewTaskData(prev => ({ ...prev, title: e.target.value }))}
+                className="form-input"
+                autoFocus
+              />
+            </div>
+            
+            <div className="form-group">
+              <textarea
+                placeholder="Notes (optional)..."
+                value={newTaskData.notes}
+                onChange={(e) => setNewTaskData(prev => ({ ...prev, notes: e.target.value }))}
+                className="form-input"
+                rows="3"
+              />
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>When</label>
+                <WhenDatePicker
+                  value={newTaskData.when_date}
+                  onChange={(value) => setNewTaskData(prev => ({ ...prev, when_date: value }))}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Due Date</label>
+                <input
+                  type="date"
+                  value={newTaskData.due_date}
+                  onChange={(e) => setNewTaskData(prev => ({ ...prev, due_date: e.target.value }))}
+                  className="form-input"
+                />
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary">
+                Add Task
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNewTaskForm(false)}
+                className="btn btn-secondary"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Task Groups */}
+      <div className="task-groups">
+        {Object.keys(taskGroups).length === 0 ? (
+          <div className="empty-state">
+            <p>No tasks in this area yet.</p>
+            <p>Click "New task" to add your first task.</p>
           </div>
         ) : (
-          <div>
-            <h3>Search Results ({searchResults.length})</h3>
-            <ul style={{ listStyle: 'none', padding: 0 }}>
-              {searchResults.map(task => (
-                <li 
-                  key={task.id}
-                  style={{ 
-                    padding: '15px', 
-                    marginBottom: '10px', 
-                    backgroundColor: task.completed ? '#f8fff8' : 'white', 
-                    border: '1px solid #ddd',
-                    borderRadius: '6px',
-                    borderLeft: task.completed ? '4px solid #28a745' : '4px solid #007AFF'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
-                        {task.completed && <span style={{ color: '#28a745', fontSize: '1.2em' }}>✓</span>}
-                        <strong 
-                          style={{ textDecoration: task.completed ? 'line-through' : 'none' }}
-                          dangerouslySetInnerHTML={highlightText(task.title, searchQuery)}
+          Object.entries(taskGroups).map(([groupName, tasks]) => (
+            <div key={groupName} className="task-group">
+              {tasks.map(task => (
+                <div key={task.id} className={`task-item ${task.completed_at ? 'completed' : ''}`}>
+                  {editingTaskId === task.id ? (
+                    // Edit form
+                    <form onSubmit={handleEditFormSubmit} className="task-edit-form">
+                      <div className="form-group">
+                        <input
+                          type="text"
+                          value={editFormData.title}
+                          onChange={(e) => handleEditFormChange('title', e.target.value)}
+                          className="form-input"
+                          placeholder="Task title..."
                         />
-                        <span style={{ 
-                          fontSize: '0.8em', 
-                          backgroundColor: '#e9ecef', 
-                          color: '#495057',
-                          padding: '2px 6px',
-                          borderRadius: '3px'
-                        }}>
-                          {getTaskListName(task)}
-                        </span>
                       </div>
-                      {task.notes && (
-                        <p 
-                          style={{ margin: '8px 0', color: '#666', fontSize: '0.9em' }}
-                          dangerouslySetInnerHTML={highlightText(task.notes, searchQuery)}
+                      
+                      <div className="form-group">
+                        <textarea
+                          value={editFormData.notes}
+                          onChange={(e) => handleEditFormChange('notes', e.target.value)}
+                          className="form-input"
+                          placeholder="Notes..."
+                          rows="3"
                         />
-                      )}
-                      {(task.when_date || task.due_date) && (
-                        <div style={{ marginTop: '5px', fontSize: '0.8em', color: '#888' }}>
-                          {task.when_date && (
-                            <span style={{ marginRight: '15px' }}>
-                              When: <span dangerouslySetInnerHTML={highlightText(task.when_date, searchQuery)} />
-                            </span>
-                          )}
-                          {task.due_date && (
-                            <span>
-                              Due: <span dangerouslySetInnerHTML={highlightText(task.due_date, searchQuery)} />
-                            </span>
-                          )}
+                      </div>
+
+                      <div className="form-row">
+                        <div className="form-group">
+                          <label>When</label>
+                          <WhenDatePicker
+                            value={editFormData.when_date}
+                            onChange={(value) => handleEditFormChange('when_date', value)}
+                          />
                         </div>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', gap: '5px', marginLeft: '15px' }}>
-                      {/* Edit button */}
-                      {task.list_type !== 'trash' && (
-                        <button
-                          onClick={() => editingTaskId === task.id ? cancelEditing() : startEditingTask(task)}
-                          style={{ 
-                            padding: '4px 8px', 
-                            fontSize: '0.8em', 
-                            backgroundColor: editingTaskId === task.id ? '#666' : '#007AFF', 
-                            color: 'white', 
-                            border: 'none', 
-                            borderRadius: '3px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {editingTaskId === task.id ? '✕ Cancel' : '✏️ Edit'}
-                        </button>
-                      )}
-                      {/* Complete/Incomplete button */}
-                      {task.list_type !== 'trash' && (
-                        task.completed ? (
-                          <button
-                            onClick={() => incompleteTask(task.id)}
-                            style={{ 
-                              padding: '4px 8px', 
-                              fontSize: '0.8em', 
-                              backgroundColor: '#ffa500', 
-                              color: 'white', 
-                              border: 'none', 
-                              borderRadius: '3px',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            ↶ Undo
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => completeTask(task.id)}
-                            style={{ 
-                              padding: '4px 8px', 
-                              fontSize: '0.8em', 
-                              backgroundColor: '#44aa44', 
-                              color: 'white', 
-                              border: 'none', 
-                              borderRadius: '3px',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            ✓ Done
-                          </button>
-                        )
-                      )}
-                      {/* Trash/Restore button */}
-                      {task.list_type === 'trash' ? (
-                        <button
-                          onClick={() => restoreTask(task.id)}
-                          style={{ 
-                            padding: '4px 8px', 
-                            fontSize: '0.8em', 
-                            backgroundColor: '#007AFF', 
-                            color: 'white', 
-                            border: 'none', 
-                            borderRadius: '3px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          ↶ Restore
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => moveToTrash(task.id)}
-                          style={{ 
-                            padding: '4px 8px', 
-                            fontSize: '0.8em', 
-                            backgroundColor: '#ff6666', 
-                            color: 'white', 
-                            border: 'none', 
-                            borderRadius: '3px',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          🗑 Trash
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  
-                  {/* Inline edit form */}
-                  {editingTaskId === task.id && (
-                    <div style={{ 
-                      marginTop: '15px', 
-                      padding: '20px', 
-                      backgroundColor: '#fafafa', 
-                      border: '1px solid #ddd', 
-                      borderRadius: '6px' 
-                    }}>
-                      <form onSubmit={handleEditFormSubmit}>
-                        <div style={{ marginBottom: '12px' }}>
+
+                        <div className="form-group">
+                          <label>Due Date</label>
                           <input
-                            type="text"
-                            value={editFormData.title || ''}
-                            onChange={(e) => handleEditFormChange('title', e.target.value)}
-                            placeholder="What do you want to do?"
-                            style={{
-                              width: '100%',
-                              padding: '12px 16px',
-                              border: '1px solid #007aff',
-                              borderRadius: '6px',
-                              fontSize: '16px',
-                              fontWeight: '400'
-                            }}
-                            required
-                            autoFocus
+                            type="date"
+                            value={editFormData.due_date}
+                            onChange={(e) => handleEditFormChange('due_date', e.target.value)}
+                            className="form-input"
                           />
                         </div>
-                        <div style={{ marginBottom: '12px' }}>
-                          <textarea
-                            value={editFormData.notes || ''}
-                            onChange={(e) => handleEditFormChange('notes', e.target.value)}
-                            placeholder="Add any additional notes..."
-                            rows={3}
-                            style={{
-                              width: '100%',
-                              padding: '12px 16px',
-                              border: '1px solid #d1d1d6',
-                              borderRadius: '6px',
-                              fontSize: '14px',
-                              resize: 'vertical',
-                              minHeight: '60px',
-                              fontFamily: 'inherit'
-                            }}
-                          />
-                        </div>
-                        <div style={{ 
-                          display: 'grid', 
-                          gridTemplateColumns: '1fr 1fr', 
-                          gap: '20px', 
-                          marginBottom: '12px' 
-                        }}>
-                          <div>
-                            <label style={{ 
-                              display: 'block', 
-                              fontSize: '14px', 
-                              fontWeight: '500', 
-                              color: '#1d1d1f', 
-                              marginBottom: '6px' 
-                            }}>
-                              When
-                            </label>
-                            <WhenDatePicker
-                              value={editFormData.when_date || ''}
-                              onChange={(value) => handleEditFormChange('when_date', value)}
-                            />
-                          </div>
-                          <div>
-                            <label style={{ 
-                              display: 'block', 
-                              fontSize: '14px', 
-                              fontWeight: '500', 
-                              color: '#1d1d1f', 
-                              marginBottom: '6px' 
-                            }}>
-                              Due Date
-                            </label>
-                            <input
-                              type="date"
-                              value={editFormData.due_date || ''}
-                              onChange={(e) => handleEditFormChange('due_date', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '12px 16px',
-                                border: '1px solid #d1d1d6',
-                                borderRadius: '6px',
-                                fontSize: '16px'
-                              }}
-                            />
-                          </div>
-                        </div>
-                        <div style={{ marginBottom: '12px' }}>
-                          <label style={{ 
-                            display: 'block', 
-                            fontSize: '14px', 
-                            fontWeight: '500', 
-                            color: '#1d1d1f', 
-                            marginBottom: '6px' 
-                          }}>
-                            Area
-                          </label>
+
+                        <div className="form-group">
+                          <label>Area</label>
                           <select
-                            value={editFormData.area_id || ''}
+                            value={editFormData.area_id}
                             onChange={(e) => handleEditFormChange('area_id', e.target.value)}
-                            style={{
-                              width: '100%',
-                              padding: '12px 16px',
-                              border: '1px solid #d1d1d6',
-                              borderRadius: '6px',
-                              fontSize: '16px'
-                            }}
+                            className="form-input"
                           >
-                            <option value="">Choose an area...</option>
+                            <option value="">No Area</option>
                             {areas.map(area => (
                               <option key={area.id} value={area.id}>{area.name}</option>
                             ))}
                           </select>
                         </div>
-                        <div style={{ 
-                          display: 'flex', 
-                          gap: '12px', 
-                          alignItems: 'center', 
-                          marginTop: '20px' 
-                        }}>
-                          <button
-                            type="submit"
-                            style={{
-                              padding: '12px 24px',
-                              fontSize: '16px',
-                              fontWeight: '500',
-                              backgroundColor: '#007aff',
-                              color: 'white',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={cancelEditing}
-                            style={{
-                              padding: '12px 24px',
-                              fontSize: '16px',
-                              fontWeight: '500',
-                              backgroundColor: '#f5f5f7',
-                              color: '#1d1d1f',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Cancel
-                          </button>
+                      </div>
+
+                      <div className="form-actions">
+                        <button type="submit" className="btn btn-primary btn-sm">
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelEditing}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteTask(task.id)}
+                          className="btn btn-danger btn-sm"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    // Task display
+                    <>
+                      <div 
+                        className="task-checkbox"
+                        onClick={() => task.completed_at ? incompleteTask(task.id) : completeTask(task.id)}
+                      >
+                      </div>
+                      
+                      <div 
+                        className="task-content"
+                        onClick={() => startEditingTask(task)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <div className="task-main">
+                          <div className="task-title">{task.title}</div>
+                          {task.notes && (
+                            <div className="task-notes">{task.notes}</div>
+                          )}
+                          {task.when_date && (
+                            <div className="task-meta">
+                              <span 
+                                className="task-when-date"
+                                style={{
+                                  color: '#007aff',
+                                  fontSize: '12px',
+                                  fontWeight: '500'
+                                }}
+                              >
+                                {formatWhenDate(task.when_date)}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                      </form>
-                    </div>
+                      </div>
+                      
+                      {task.due_date && !task.completed_at && (
+                        <div className="due-date-flag">
+                          🚩
+                          <span className={`due-date-text ${getDueDateStatus(task.due_date)?.status || ''}`}>
+                            {getDueDateStatus(task.due_date)?.text}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
-                </li>
+                </div>
               ))}
-            </ul>
-          </div>
+            </div>
+          ))
         )}
       </div>
-
-      {/* Search Stats */}
-      {searchQuery.trim() && (
-        <div style={{ marginTop: '30px', padding: '15px', backgroundColor: '#e3f2fd', borderRadius: '8px', border: '1px solid #bbdefb' }}>
-          <h3 style={{ color: '#1565c0', marginTop: 0 }}>🔍 Search Stats</h3>
-          <p style={{ color: '#1565c0' }}>
-            Found <strong>{searchResults.length}</strong> results out of <strong>{allTasks.length}</strong> total tasks
-          </p>
-          <p style={{ color: '#666', fontSize: '0.9em', marginBottom: 0 }}>
-            💡 Tip: Click on a task to edit it directly from search results!
-          </p>
-        </div>
-      )}
     </div>
   );
 };
@@ -2896,9 +2290,14 @@ const SearchPage = ({ user, csrfToken, onNavigate, onCountsUpdate }) => {
 const App = ({ user, csrfToken }) => {
   const [currentPage, setCurrentPage] = useState('today');
   const [counts, setCounts] = useState({});
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const handleCountsUpdate = (newCounts) => {
     setCounts(newCounts);
+  };
+
+  const triggerRefresh = () => {
+    setRefreshTrigger(prev => prev + 1);
   };
 
   // Check if current page is an area
@@ -2907,15 +2306,32 @@ const App = ({ user, csrfToken }) => {
 
   return (
     <div className="app-container">
-      <Sidebar user={user} currentPage={currentPage} onNavigate={(page) => setCurrentPage(page)} counts={counts} />
+      <Sidebar 
+        user={user} 
+        currentPage={currentPage} 
+        onNavigate={(page) => setCurrentPage(page)} 
+        counts={counts} 
+        onRefresh={triggerRefresh}
+      />
       
       <main className="main-content">
         {isAreaPage ? (
-          <AreaPage areaId={areaId} user={user} csrfToken={csrfToken} onNavigate={(page) => setCurrentPage(page)} onCountsUpdate={handleCountsUpdate} />
+          <AreaPage 
+            areaId={areaId} 
+            user={user} 
+            csrfToken={csrfToken} 
+            onNavigate={(page) => setCurrentPage(page)} 
+            onCountsUpdate={handleCountsUpdate}
+            refreshTrigger={refreshTrigger}
+          />
         ) : currentPage === 'completed' ? (
-          <LogbookPage user={user} csrfToken={csrfToken} onNavigate={(page) => setCurrentPage(page)} onCountsUpdate={handleCountsUpdate} />
-        ) : currentPage === 'search' ? (
-          <SearchPage user={user} csrfToken={csrfToken} onNavigate={(page) => setCurrentPage(page)} onCountsUpdate={handleCountsUpdate} />
+          <LogbookPage 
+            user={user} 
+            csrfToken={csrfToken} 
+            onNavigate={(page) => setCurrentPage(page)} 
+            onCountsUpdate={handleCountsUpdate}
+            refreshTrigger={refreshTrigger}
+          />
         ) : (
           <TaskListPage 
             listType={currentPage} 
@@ -2923,6 +2339,7 @@ const App = ({ user, csrfToken }) => {
             csrfToken={csrfToken}
             onNavigate={(page) => setCurrentPage(page)}
             onCountsUpdate={handleCountsUpdate}
+            refreshTrigger={refreshTrigger}
           />
         )}
       </main>

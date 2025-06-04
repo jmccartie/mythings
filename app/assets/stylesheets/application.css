@@ -170,6 +170,9 @@ body {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
 }
 
 .content-title {
@@ -481,6 +484,7 @@ body {
   top: 0;
   z-index: 5;
   transition: background-color 0.15s ease;
+  padding: 12px 40px;
 }
 
 .area-group-header:hover {
@@ -496,4 +500,551 @@ body {
 
 .area-group-header h3.no-area {
   color: #86868b;
+  font-style: italic;
+}
+
+/* Area color indicators */
+.area-color {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+/* Navigation spacing */
+.nav-section-spacing {
+  margin-bottom: 24px;
+}
+
+/* Area section header with drop zone */
+.area-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 8px 24px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+  min-height: 40px;
+}
+
+.area-section-header.drag-over {
+  background-color: rgba(0, 122, 255, 0.1);
+  border: 2px dashed #007aff;
+}
+
+.area-section-header h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #86868b;
+}
+
+.area-drop-hint {
+  font-size: 12px;
+  color: #007aff;
+  margin-left: 8px;
+  font-weight: normal;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Area item container */
+.area-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 24px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.area-item.drag-over {
+  background-color: rgba(0, 122, 255, 0.1);
+  border: 2px dashed #007aff;
+}
+
+.area-item .nav-link {
+  flex: 1;
+  padding: 0;
+  margin: 0;
+}
+
+.area-delete-btn {
+  font-size: 10px;
+  padding: 2px 6px;
+  margin-left: 8px;
+}
+
+/* Form styling for area creation */
+.area-form {
+  margin: 0 24px 16px;
+  padding: 12px;
+  background-color: #f9f9fb;
+  border-radius: 8px;
+}
+
+.area-form .form-group {
+  margin-bottom: 12px;
+}
+
+.area-form .form-input {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+
+.area-form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.area-form-actions .btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+/* Sign out button styling */
+.sign-out-btn {
+  width: 100%;
+  font-size: 13px;
+  padding: 8px 16px;
+  text-align: center;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center;
+}
+
+/* Quick add form */
+.quick-add-form {
+  margin-bottom: 20px;
+  padding: 15px;
+  background-color: #f9f9fb;
+  border-radius: 8px;
+}
+
+.quick-add-form h3 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+/* Task list header */
+.task-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 40px 16px;
+}
+
+.task-list-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+/* Area page styles */
+.area-info-box {
+  margin-top: 30px;
+  padding: 15px;
+  background-color: #f0f8ff;
+  border-radius: 8px;
+  border: 1px solid #d1ecf1;
+}
+
+.area-info-box h3 {
+  margin-top: 0;
+  color: #0c5460;
+}
+
+.area-info-box p {
+  margin: 8px 0;
+  color: #0c5460;
+}
+
+/* Logbook styles */
+.logbook-empty-state {
+  text-align: center;
+  padding: 40px;
+  background-color: #f9f9fb;
+  border-radius: 8px;
+  color: #86868b;
+}
+
+.logbook-empty-state p:first-child {
+  font-size: 1.2em;
+  margin-bottom: 10px;
+}
+
+.logbook-area-group {
+  margin-bottom: 30px;
+}
+
+.logbook-area-header {
+  color: #1d1d1f;
+  border-bottom: 1px solid #e5e5e7;
+  padding-bottom: 5px;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.logbook-completed-badge {
+  font-size: 0.8em;
+  color: #86868b;
+}
+
+.logbook-task-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.logbook-task-item {
+  padding: 15px;
+  margin-bottom: 10px;
+  background-color: #f8fff8;
+  border: 1px solid #d4edda;
+  border-radius: 6px;
+  border-left: 4px solid #28a745;
+}
+
+.logbook-task-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.logbook-task-main {
+  flex: 1;
+}
+
+.logbook-task-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.logbook-task-check {
+  color: #28a745;
+  font-size: 1.2em;
+}
+
+.logbook-task-title {
+  text-decoration: line-through;
+  color: #86868b;
+  font-weight: 600;
+  margin: 0;
+}
+
+.logbook-task-notes {
+  margin: 8px 0 8px 28px;
+  color: #86868b;
+  font-size: 0.9em;
+  font-style: italic;
+}
+
+.logbook-task-meta {
+  margin-left: 28px;
+  font-size: 0.8em;
+  color: #999;
+}
+
+.logbook-task-meta-row {
+  margin-bottom: 4px;
+}
+
+.logbook-task-meta-dates {
+  display: flex;
+  gap: 15px;
+}
+
+.logbook-task-actions {
+  display: flex;
+  gap: 5px;
+  margin-left: 15px;
+}
+
+.logbook-restore-btn {
+  padding: 6px 12px;
+  font-size: 0.8em;
+  background-color: #ffc107;
+  color: #212529;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.logbook-delete-btn {
+  padding: 6px 12px;
+  font-size: 0.8em;
+  background-color: #dc3545;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.logbook-stats-box {
+  margin-top: 30px;
+  padding: 15px;
+  background-color: #e8f5e8;
+  border-radius: 8px;
+  border: 1px solid #d4edda;
+}
+
+.logbook-stats-title {
+  color: #155724;
+  margin-top: 0;
+}
+
+.logbook-stats-text {
+  color: #155724;
+  margin: 8px 0;
+}
+
+.logbook-stats-tip {
+  color: #86868b;
+  font-size: 0.9em;
+  margin-bottom: 0;
+}
+
+/* Logbook subtitle */
+.logbook-subtitle {
+  color: #86868b;
+  margin-bottom: 20px;
+}
+
+/* Inline edit form */
+.task-edit-form {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background-color: #ffffff;
+  border: 1px solid #e5e5e7;
+  border-top: none;
+  padding: 20px;
+  z-index: 10;
+}
+
+.task-edit-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.task-edit-form-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.task-edit-form-delete {
+  margin-left: auto;
+}
+
+/* Task action buttons */
+.task-actions {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.task-btn {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+/* User info section */
+.user-info-section {
+  margin-top: auto;
+  padding: 16px 24px;
+  border-top: 1px solid #e5e5e7;
+  background-color: #ffffff;
+}
+
+.user-info-display {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 8px;
+  transition: background-color 0.2s ease;
+}
+
+.user-info-display:hover {
+  background-color: rgba(0, 122, 255, 0.1);
+}
+
+.user-avatar {
+  width: 32px;
+  height: 32px;
+  background-color: #007aff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.user-info-text {
+  flex: 1;
+}
+
+.user-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1d1d1f;
+  line-height: 1.2;
+}
+
+.user-hint {
+  font-size: 12px;
+  color: #86868b;
+  line-height: 1.2;
+}
+
+.sign-out-form {
+  margin-top: 12px;
+}
+
+/* Settings modal */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-content {
+  background-color: white;
+  border-radius: 12px;
+  padding: 32px;
+  max-width: 500px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  position: relative;
+  z-index: 10001;
+}
+
+.modal-header {
+  margin-bottom: 24px;
+}
+
+.modal-title {
+  margin: 0 0 8px 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.modal-subtitle {
+  margin: 0;
+  font-size: 16px;
+  color: #86868b;
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #86868b;
+  cursor: pointer;
+  padding: 8px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.modal-loading-text {
+  padding: 12px 16px;
+  border: 1px solid #d1d1d6;
+  border-radius: 6px;
+  color: #86868b;
+}
+
+.modal-form-note {
+  color: #86868b;
+  font-size: 12px;
+  margin-top: 4px;
+  display: block;
+}
+
+/* Quick add task form in sidebar */
+.sidebar-quick-add {
+  padding: 16px 24px;
+  border-bottom: 1px solid #e5e5e7;
+  background-color: #fafafa;
+}
+
+.sidebar-quick-add .form-input {
+  font-size: 14px;
+  border: 1px solid #d1d1d6;
+  background-color: #ffffff;
+}
+
+.sidebar-quick-add .form-input:focus {
+  border-color: #007aff;
+  background-color: #ffffff;
+}
+
+.sidebar-quick-add .form-input::placeholder {
+  color: #86868b;
+}
+
+/* Due Date Flag Styling */
+.due-date-flag {
+  background-color: rgba(255, 59, 48, 0.1);
+  border-radius: 12px;
+  padding: 4px 8px;
+  transition: all 0.2s ease;
+}
+
+.due-date-flag:hover {
+  background-color: rgba(255, 59, 48, 0.15);
+  transform: scale(1.02);
+}
+
+.due-date-text.overdue {
+  color: #ff3b30 !important;
+  font-weight: 600;
+}
+
+.due-date-text.today {
+  color: #ff9500 !important;
+  font-weight: 600;
+}
+
+/* Adjust task content hover to not interfere with flag */
+.task-content:hover .due-date-flag {
+  background-color: rgba(255, 59, 48, 0.15);
 }

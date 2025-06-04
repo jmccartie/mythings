@@ -1,5 +1,5 @@
 class Api::TasksController < Api::BaseController
-  before_action :set_task, only: [:update, :destroy, :complete, :incomplete, :move_to_trash, :restore]
+  before_action :set_task, only: [:update, :destroy, :complete, :incomplete, :move_to_trash, :restore, :update_area]
   before_action :set_areas, only: [:create, :update]
 
   # GET /api/tasks/today
@@ -224,25 +224,27 @@ class Api::TasksController < Api::BaseController
   end
 
   def group_tasks_by_area(tasks)
-    # Group tasks by area, with nil area tasks grouped under 'No Area'
-    grouped = tasks.group_by { |task| task.area&.name || 'No Area' }
+    # Separate tasks with and without areas
+    tasks_with_areas = tasks.select(&:area)
+    tasks_without_areas = tasks.reject(&:area)
     
-    # Sort areas by position, with 'No Area' last
+    # Group tasks with areas by area name
+    grouped_with_areas = tasks_with_areas.group_by { |task| task.area.name }
+    
+    # Sort area groups by area position (not alphabetically)
     sorted_groups = {}
     
-    # Ensure areas are loaded
-    areas = @areas || current_user.areas.ordered
-    
-    # Add area groups first (sorted by area position)
-    areas.each do |area|
-      if grouped[area.name]&.any?
-        sorted_groups[area.name] = grouped[area.name]
-      end
+    # Add tasks without areas first (no header)
+    if tasks_without_areas.any?
+      sorted_groups[nil] = tasks_without_areas
     end
     
-    # Add 'No Area' group last if it exists
-    if grouped['No Area']&.any?
-      sorted_groups['No Area'] = grouped['No Area']
+    # Get areas in position order and add their task groups
+    areas = @areas || current_user.areas.ordered
+    areas.each do |area|
+      if grouped_with_areas[area.name].present?
+        sorted_groups[area.name] = grouped_with_areas[area.name]
+      end
     end
     
     sorted_groups
