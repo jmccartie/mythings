@@ -798,11 +798,17 @@ const TaskListPage = ({ listType, user, csrfToken, onNavigate, onCountsUpdate, r
         ) : (
           Object.entries(taskGroups).map(([areaName, tasks]) => (
             <div key={areaName}>
-              <div className="area-group-header" style={{ padding: '12px 40px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h3 className={areaName === 'No Area' ? 'no-area' : ''} style={{ margin: 0 }}>
+              <div className="area-group-header">
+                {tasks.length > 0 && tasks[0].area && (
+                  <span 
+                    className="area-color-circle"
+                    style={{ backgroundColor: tasks[0].area.color || '#007aff' }}
+                  />
+                )}
+                <h3 className={areaName === 'No Area' ? 'no-area' : ''}>
                   {areaName}
                 </h3>
-                <span style={{ color: '#86868b', fontSize: '14px', fontWeight: '400' }}>
+                <span className="area-task-count">
                   {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
                 </span>
               </div>
@@ -1281,6 +1287,7 @@ const Sidebar = ({ user, currentPage, onNavigate, counts, onRefresh }) => {
   const [newAreaName, setNewAreaName] = useState('');
   const [notification, setNotification] = useState(null);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
+  const [dragOverArea, setDragOverArea] = useState(null);
 
   useEffect(() => {
     loadAreas();
@@ -1375,6 +1382,69 @@ const Sidebar = ({ user, currentPage, onNavigate, counts, onRefresh }) => {
     }
   };
 
+  // Drag and drop handlers for moving tasks to areas
+  const handleAreaDragOver = (e, areaId) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverArea(areaId);
+  };
+
+  const handleAreaDragLeave = (e, areaId) => {
+    // Only clear if we're actually leaving the area (not entering a child element)
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setDragOverArea(null);
+    }
+  };
+
+  const handleAreaDrop = async (e, areaId) => {
+    e.preventDefault();
+    setDragOverArea(null);
+    
+    const taskId = e.dataTransfer.getData('text/plain');
+    if (!taskId) return;
+
+    try {
+      const response = await ApiService.patch(`/api/tasks/${taskId}/update_area`, {
+        area_id: areaId
+      });
+      
+      if (response.success) {
+        showNotification(`Task moved to ${areas.find(a => a.id === parseInt(areaId))?.name || 'area'}!`);
+        onRefresh();
+      } else {
+        throw new Error(response.message || 'Failed to move task');
+      }
+    } catch (err) {
+      showNotification(err.message, 'error');
+      console.error('Failed to move task to area:', err);
+    }
+  };
+
+  // Handle dropping task to "No Area"
+  const handleNoAreaDrop = async (e) => {
+    e.preventDefault();
+    setDragOverArea(null);
+    
+    const taskId = e.dataTransfer.getData('text/plain');
+    if (!taskId) return;
+
+    try {
+      const response = await ApiService.patch(`/api/tasks/${taskId}/update_area`, {
+        area_id: null
+      });
+      
+      if (response.success) {
+        showNotification('Task moved to No Area!');
+        onRefresh();
+      } else {
+        throw new Error(response.message || 'Failed to move task');
+      }
+    } catch (err) {
+      showNotification(err.message, 'error');
+      console.error('Failed to move task to no area:', err);
+    }
+  };
+
   // Generate a consistent color for each area based on its name
   const getAreaColor = (areaName) => {
     const colors = [
@@ -1424,7 +1494,15 @@ const Sidebar = ({ user, currentPage, onNavigate, counts, onRefresh }) => {
       <nav className="sidebar-nav">
         {/* Smart Lists Navigation */}
         <div className="nav-section">
-          <h3>Smart Lists</h3>
+          <div 
+            className={`area-section-header ${dragOverArea === 'no-area' ? 'drag-over' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverArea('no-area'); }}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOverArea(null); }}
+            onDrop={handleNoAreaDrop}
+          >
+            <h3>Smart Lists</h3>
+            {dragOverArea === 'no-area' && <span className="area-drop-hint">Drop to remove from area</span>}
+          </div>
           <ul>
             {[
               { key: 'today', label: 'Today', icon: '📅', count: counts?.today || 0 },
@@ -1525,25 +1603,32 @@ const Sidebar = ({ user, currentPage, onNavigate, counts, onRefresh }) => {
           <ul>
             {areas.map(area => (
               <li key={area.id}>
-                <a
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); onNavigate(`area-${area.id}`); }}
-                  className={`nav-link ${currentPage === `area-${area.id}` ? 'active' : ''}`}
+                <div
+                  className={`area-item ${dragOverArea === area.id ? 'drag-over' : ''}`}
+                  onDragOver={(e) => handleAreaDragOver(e, area.id)}
+                  onDragLeave={(e) => handleAreaDragLeave(e, area.id)}
+                  onDrop={(e) => handleAreaDrop(e, area.id)}
                 >
-                  <span className="nav-icon">
-                    <span 
-                      style={{
-                        display: 'inline-block',
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: '50%',
-                        backgroundColor: area.color || '#007aff'
-                      }}
-                    />
-                  </span>
-                  <span className="nav-text">{area.name}</span>
-                  <span className="nav-count">{area.active_tasks_count || 0}</span>
-                </a>
+                  <a
+                    href="#"
+                    onClick={(e) => { e.preventDefault(); onNavigate(`area-${area.id}`); }}
+                    className={`nav-link ${currentPage === `area-${area.id}` ? 'active' : ''}`}
+                  >
+                    <span className="nav-icon">
+                      <span 
+                        style={{
+                          display: 'inline-block',
+                          width: '8px',
+                          height: '8px',
+                          borderRadius: '50%',
+                          backgroundColor: area.color || '#007aff'
+                        }}
+                      />
+                    </span>
+                    <span className="nav-text">{area.name}</span>
+                    <span className="nav-count">{area.active_tasks_count || 0}</span>
+                  </a>
+                </div>
               </li>
             ))}
           </ul>
@@ -2288,9 +2373,35 @@ const AreaPage = ({ areaId, user, csrfToken, onNavigate, onCountsUpdate, refresh
 
 // Main App component
 const App = ({ user, csrfToken }) => {
-  const [currentPage, setCurrentPage] = useState('today');
+  // Initialize currentPage based on current URL path
+  const getInitialPage = () => {
+    const path = window.location.pathname;
+    if (path === '/' || path === '/today') return 'today';
+    if (path === '/upcoming') return 'upcoming';
+    if (path === '/anytime') return 'anytime';
+    if (path === '/someday') return 'someday';
+    if (path === '/completed' || path === '/logbook') return 'completed';
+    if (path === '/trash') return 'trash';
+    if (path.startsWith('/areas/')) {
+      const areaId = path.split('/areas/')[1];
+      return `area-${areaId}`;
+    }
+    return 'today'; // fallback
+  };
+
+  const [currentPage, setCurrentPage] = useState(getInitialPage());
   const [counts, setCounts] = useState({});
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  // Handle browser back/forward navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPage(getInitialPage());
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const handleCountsUpdate = (newCounts) => {
     setCounts(newCounts);
@@ -2298,6 +2409,26 @@ const App = ({ user, csrfToken }) => {
 
   const triggerRefresh = () => {
     setRefreshTrigger(prev => prev + 1);
+  };
+
+  // Update URL when page changes
+  const handleNavigate = (page) => {
+    setCurrentPage(page);
+    
+    // Update browser URL
+    let newPath = '/';
+    if (page === 'today') newPath = '/today';
+    else if (page === 'upcoming') newPath = '/upcoming';
+    else if (page === 'anytime') newPath = '/anytime';
+    else if (page === 'someday') newPath = '/someday';
+    else if (page === 'completed') newPath = '/completed';
+    else if (page === 'trash') newPath = '/trash';
+    else if (page.startsWith('area-')) {
+      const areaId = page.replace('area-', '');
+      newPath = `/areas/${areaId}`;
+    }
+    
+    window.history.pushState({}, '', newPath);
   };
 
   // Check if current page is an area
@@ -2309,7 +2440,7 @@ const App = ({ user, csrfToken }) => {
       <Sidebar 
         user={user} 
         currentPage={currentPage} 
-        onNavigate={(page) => setCurrentPage(page)} 
+        onNavigate={(page) => handleNavigate(page)} 
         counts={counts} 
         onRefresh={triggerRefresh}
       />
@@ -2320,7 +2451,7 @@ const App = ({ user, csrfToken }) => {
             areaId={areaId} 
             user={user} 
             csrfToken={csrfToken} 
-            onNavigate={(page) => setCurrentPage(page)} 
+            onNavigate={(page) => handleNavigate(page)} 
             onCountsUpdate={handleCountsUpdate}
             refreshTrigger={refreshTrigger}
           />
@@ -2328,7 +2459,7 @@ const App = ({ user, csrfToken }) => {
           <LogbookPage 
             user={user} 
             csrfToken={csrfToken} 
-            onNavigate={(page) => setCurrentPage(page)} 
+            onNavigate={(page) => handleNavigate(page)} 
             onCountsUpdate={handleCountsUpdate}
             refreshTrigger={refreshTrigger}
           />
@@ -2337,7 +2468,7 @@ const App = ({ user, csrfToken }) => {
             listType={currentPage} 
             user={user} 
             csrfToken={csrfToken}
-            onNavigate={(page) => setCurrentPage(page)}
+            onNavigate={(page) => handleNavigate(page)}
             onCountsUpdate={handleCountsUpdate}
             refreshTrigger={refreshTrigger}
           />
